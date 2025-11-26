@@ -1,0 +1,12 @@
+services:
+  backend:
+    build: .
+    image: web_search_mcp
+    container_name: web_search_mcp
+    volumes:
+      - ./src:/app/src
+      - ./.env:/app/.env
+      - ./main.py:/app/main.py
+    ports:
+      - 51120:8000
+    restart: unless-stopped

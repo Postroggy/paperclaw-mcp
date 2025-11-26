@@ -1,93 +1,131 @@
-# ai4s_web_search
+# Web Search MCP Server
 
+基于 FastAPI-MCP 构建的 MCP 服务器，提供 SerpAPI 搜索和 FireCrawl 爬虫工具。
 
+## 功能特性
 
-## Getting started
+- **SerpAPI 搜索工具**: 使用 SerpAPI 执行网络搜索
+- **FireCrawl 爬虫工具**: 爬取网页内容和映射网站链接
+- **MCP 协议支持**: 通过 MCP 协议提供工具给 AI 应用使用
+- **日志管理**: 使用 loguru 进行日志记录和管理
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## 安装依赖
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin http://47.94.21.99/maas/ai4s/ai4s_web_search.git
-git branch -M main
-git push -uf origin main
+```bash
+pip install -e .
 ```
 
-## Integrate with your tools
+或者使用 uv:
 
-- [ ] [Set up project integrations](http://47.94.21.99/maas/ai4s/ai4s_web_search/-/settings/integrations)
+```bash
+uv sync
+```
 
-## Collaborate with your team
+## 配置
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+1. 复制 `.env` 文件并重命名为 `.env`：
+   ```bash
+   cp .env.example .env
+   ```
 
-## Test and Deploy
+2. 编辑 `.env` 文件，填入您的 API 密钥：
+   ```env
+   # SerpAPI配置
+   SERPAPI_API_KEY=your_serpapi_key_here
+   
+   # FireCrawl配置
+   FIRECRAWL_API_KEY=your_firecrawl_key_here
+   
+   # 服务器配置
+   HOST=0.0.0.0
+   PORT=8000
+   DEBUG=True
+   
+   # 日志配置
+   LOG_LEVEL=INFO
+   ```
 
-Use the built-in continuous integration in GitLab.
+需要获取以下 API 密钥：
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+1. [SerpAPI Key](https://serpapi.com/)
+2. [FireCrawl Key](https://www.firecrawl.dev/)
 
-***
+## 日志管理
 
-# Editing this README
+本项目使用 [loguru](https://github.com/Delgan/loguru) 进行日志管理，具有以下特性：
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+- 控制台实时日志输出
+- 文件日志记录（按大小轮转）
+- 错误日志分离
+- 日志压缩和保留策略
 
-## Suggestions for a good README
+日志文件位置：
+- 通用日志: `logs/web_search_mcp.log`
+- 错误日志: `logs/errors.log`
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## 运行服务器
 
-## Name
-Choose a self-explaining name for your project.
+```bash
+python app/main.py
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+或者使用 uv:
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+```bash
+uv run app/main.py
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+服务器将在 `http://localhost:8000` 上运行。
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+## 具体使用文档地址`http://localhost:8000/docs`
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+## API 端点
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+- **MCP 端点**: `http://localhost:8000/mcp`
+- **SerpAPI 搜索**: `POST /api/serpapi`
+- **FireCrawl 爬虫**: `POST /api/firecrawl`
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+## 使用方法
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### 1. 作为 MCP 工具使用
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+通过 `http://localhost:8000/mcp` 端点连接到 MCP 服务器，可以使用以下工具：
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+1. **serpapi_search**: 执行网络搜索
+2. **firecrawl_crawl**: 爬取网页内容
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+### 2. 直接调用 API
 
-## License
-For open source projects, say how it is licensed.
+#### SerpAPI 搜索
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```bash
+curl -X POST "http://localhost:8000/api/serpapi" \
+     -H "Content-Type: application/json" \
+     -d '{"q": "人工智能最新进展", "engine": "google"}'
+```
+
+#### FireCrawl 爬虫
+
+```bash
+curl -X POST "http://localhost:8000/api/firecrawl" \
+     -H "Content-Type: application/json" \
+     -d '{"url": "https://example.com"}'
+```
+
+
+## 项目结构
+
+```
+web_search_mcp/
+├── app/
+│   ├── src/
+│   │   ├── api.py          # 工具实现
+│   │   ├── config.py       # 配置管理
+│   │   ├── logger.py       # 日志管理
+│   │   └── model.py        # 数据模型
+│   └── main.py             # 主应用入口
+├── logs/                   # 日志文件目录
+├── .env                    # 配置文件
+├── README.md
+└── pyproject.toml          # 项目配置
+```
