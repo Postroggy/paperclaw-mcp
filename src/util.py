@@ -11,6 +11,9 @@ from src.logger import logger
 from src.model import FireCrawlSuccessResponse
 
 
+SERPAPI_API_KEYS = Config.SERPAPI_API_KEY.split(",")
+FIRECRAWL_API_KEYS = Config.FIRECRAWL_API_KEY.split(",")
+
 def is_base64(s, url_safe=False):
     # 处理URL安全版Base64（替换 `-`/`_` 为 `+`/`/`）
     if url_safe:
@@ -119,19 +122,29 @@ async def download_pdf(url: str) -> str:
 
 
 async def serpapi_search_util(query: str, engine: str = "google") -> list:
-    async with httpx.AsyncClient() as client:
-        params = {"q": query, "engine": engine, "api_key": random.choice(Config.SERPAPI_API_KEY.split(","))}
+    global SERPAPI_API_KEYS
+    while SERPAPI_API_KEYS:
+        api_key = SERPAPI_API_KEYS[0]
+        async with httpx.AsyncClient() as client:
+            params = {"q": query, "engine": engine, "api_key": api_key}
 
-        logger.info(f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'}")
-        response = await client.get(Config.SERPAPI_SERVER + "/search", params=params)
+            logger.info(f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'}")
+            response = await client.get(Config.SERPAPI_SERVER + "/search", params=params)
 
-        if response.status_code == 200:
-            result = response.json()
-            return result.get("organic_results", [])
-        else:
-            logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
-            raise Exception(f"SerpAPI error: {response.status_code} - {response.text}")
+            if response.status_code == 200:
+                result = response.json()
+                return result.get("organic_results", [])
+            else:
+                if response.status_code == 429 and 'Your account has run out of searches' in response.text:
+                    SERPAPI_API_KEYS = SERPAPI_API_KEYS[1:]
+                    logger.error(f"SerpAPI Key Out of searches :{api_key[:5]}...{api_key[-5:]}")
+                    continue
 
+                logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
+                raise Exception(f"SerpAPI error: {response.status_code} - {response.text}")
+
+    logger.error(f"SerpAPI KEYS EMPTY")
+    raise Exception(f"SerpAPI Error")
 
 async def firecrawl_scrape_util(url, parse_pdf=False) -> FireCrawlSuccessResponse:
     # 优先尝试下载pdf
