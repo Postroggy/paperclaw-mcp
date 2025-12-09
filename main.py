@@ -7,8 +7,8 @@ from src.api import router
 from src.config import Config
 from src.logger import logger
 
-
 config_errors = Config.validate()
+Config.show()
 if config_errors:
     logger.warning("配置验证失败:")
     for error in config_errors:
@@ -19,13 +19,7 @@ if config_errors:
 
 @asynccontextmanager
 async def app_lifespan(app: FastAPI):
-    logger.info("Web Search MCP Server 正在启动...")
-    logger.info(
-        f"服务器配置: host={Config.HOST}, port={Config.PORT}, debug={Config.DEBUG}"
-    )
-    if not config_errors:
-        logger.info("配置验证通过")
-    logger.info("Web Search MCP Server 启动完成")
+    logger.info("Web Search MCP Server 正在运行...")
     yield
     logger.info("Web Search MCP Server 正在关闭...")
 
@@ -50,5 +44,6 @@ mcp.mount_http(app, "/mcp")
 
 if __name__ == "__main__":
     import uvicorn
+
     logger.info("正在启动 uvicorn 服务器...")
     uvicorn.run(app, host=Config.HOST, port=Config.PORT)
