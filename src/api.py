@@ -1,8 +1,9 @@
 from fastapi import APIRouter, HTTPException
 
+from src.config import Config
 from src.logger import logger
 from src.model import FireCrawlRequest, SerpAPISearchRequest
-from src.util import firecrawl_scrape_util, serpapi_search_util
+from src.util import firecrawl_scrape_util, realtime_search, stable_search
 
 router = APIRouter(prefix="/api")
 
@@ -31,10 +32,12 @@ router = APIRouter(prefix="/api")
     """,
 )
 async def serpapi_search(request: SerpAPISearchRequest):
-
-    logger.info(f"向 SerpAPI 发送请求: {request.model_dump()}")
+    logger.info(f"向 Search 发送请求: {request.model_dump()}")
     try:
-        return await serpapi_search_util(query=request.q, engine=request.engine)
+        if request.engine in Config.STABLE_ENGINE:
+            return await stable_search(query=request.q, engine=request.engine)
+        else:
+            return await realtime_search(query=request.q, engine=request.engine)
     except Exception as e:
         logger.error(f"SerpAPI 搜索失败: {e}")
         raise HTTPException(status_code=500, detail=f"SerpAPI 搜索失败: {e}")
@@ -64,9 +67,9 @@ async def serpapi_search(request: SerpAPISearchRequest):
     """,
 )
 async def firecrawl_crawl(request: FireCrawlRequest):
-    logger.info(f"向 Firecrawl 发送请求: {request.model_dump()}")
+    logger.info(f"向 Crawl 发送请求: {request.model_dump()}")
     try:
         return await firecrawl_scrape_util(url=request.url, parse_pdf=request.parse_pdf)
     except Exception as e:
-        logger.error(f"Firecrawl 抓取失败: {e}")
+        logger.error(f"Crawl 抓取失败: {e}")
         raise HTTPException(status_code=500, detail=f"Firecrawl 抓取失败: {e}")

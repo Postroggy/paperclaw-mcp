@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 # 加载.env文件
 load_dotenv()
 
+from loguru import logger
+
 
 class Config:
     """应用配置类"""
@@ -12,6 +14,12 @@ class Config:
     # SerpAPI配置
     SERPAPI_SERVER = os.getenv("SERPAPI_SERVER", "https://serpapi.com")
     SERPAPI_API_KEY = os.getenv("SERPAPI_API_KEY", "")
+
+    # Serper配置
+    SERPER_SERVER = os.getenv("SERPER_SERVER", "https://google.serper.dev")
+    SERPER_API_KEY = os.getenv("SERPER_API_KEY", "")
+
+    SEARCH_ENABLE = os.getenv("SEARCH_ENABLE", "SERPAPI")
 
     # FireCrawl配置
     FIRECRAWL_SERVER = os.getenv("FIRECRAWL_SERVER", "https://api.firecrawl.dev")
@@ -31,6 +39,13 @@ class Config:
     # 日志配置
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
+    # 缓存配置
+    STABLE_ENGINE = os.getenv("STABLE_ENGINE", "").split(",")
+    STABLE_CACHE_MAXSIZE = int(os.getenv("STABLE_CACHE_MAXSIZE", 1))
+    STABLE_CACHE_TTL = int(os.getenv("STABLE_CACHE_TTL", 1))
+    REALTIME_CACHE_MAXSIZE = int(os.getenv("REALTIME_CACHE_MAXSIZE", 1))
+    REALTIME_CACHE_TTL = int(os.getenv("REALTIME_CACHE_TTL", 1))
+
     # 验证必要配置
     @classmethod
     def validate(cls):
@@ -47,3 +62,12 @@ class Config:
         #     errors.append("SELF_FIRECRAWL_SERVER is not configured")
 
         return errors
+
+    @classmethod
+    def show(cls):
+        """打印所有配置参数及其值"""
+        logger.info("=== 应用配置参数列表 ===")
+        for attr_name in dir(cls):
+            if not attr_name.startswith("__") and not callable(getattr(cls, attr_name)):
+                attr_value = getattr(cls, attr_name)
+                logger.info(f"{attr_name:<25} = {attr_value}")
