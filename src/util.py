@@ -1,18 +1,25 @@
 import asyncio
 import base64
-import random
 import re
+from urllib.parse import urlparse
 
 import httpx
+from async_lru import alru_cache
 from firecrawl import AsyncFirecrawl
 
 from src.config import Config
 from src.logger import logger
 from src.model import FireCrawlSuccessResponse
 
-
 SERPAPI_API_KEYS = Config.SERPAPI_API_KEY.split(",")
+SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
 FIRECRAWL_API_KEYS = Config.FIRECRAWL_API_KEY.split(",")
+ENGINE_MAPS = {
+    "google": "search",
+    "google_light": "search",
+    "google_scholar": "scholar",
+}
+
 
 def is_base64(s, url_safe=False):
     # 处理URL安全版Base64（替换 `-`/`_` 为 `+`/`/`）
@@ -31,6 +38,83 @@ def is_base64(s, url_safe=False):
         return True
     except Exception:
         return False
+
+
+def convert_serper_to_serpapi(serper_data_list):
+    """
+    将 Serper 格式的学术搜索结果列表转换为 Serpapi 格式。
+
+    Args:
+        serper_data_list (list): 包含 Serper 格式字典的列表。
+
+    Returns:
+        list: 包含 Serpapi 格式字典的列表。
+    """
+    serpapi_list = []
+
+    for position, item in enumerate(serper_data_list, start=1):
+        # 提取核心信息
+        title = item.get("title")
+        link = item.get("link")
+        snippet = item.get("snippet")
+        result_id = item.get("id")
+        year = item.get("year")
+        cited_by_count = item.get("citedBy")
+        publication_info_summary = item.get("publicationInfo", "")
+        pdf_link = item.get("pdfUrl")
+
+        # 尝试从 publicationInfo 总结中提取主要作者和出版信息
+        # 这只是一个粗略的解析，因为 publicationInfo 是一个字符串
+        authors = []
+        if publication_info_summary:
+            # 假设第一个是主要作者，后面的可能是期刊/年份
+            parts = [
+                p.strip() for p in publication_info_summary.split(" - ") if p.strip()
+            ]
+            if parts:
+                # 简单地将作者字符串作为唯一作者
+                authors = [
+                    {"name": author}
+                    for author in parts[0].replace("…", "").strip().split(", ")
+                ]
+
+        # 构造 publication_info 字段
+        publication_info = {
+            "summary": publication_info_summary or "N/A",
+            "authors": authors,
+        }
+
+        # 构造 resources 字段 (仅当有 PDF 链接时)
+        resources = []
+        if pdf_link:
+            # 尝试从 link 或 pdfUrl 提取域名作为 title
+            try:
+                domain = urlparse(pdf_link).netloc
+                domain = ".".join(domain.split(".")[-2:])
+                resources.append(
+                    {"title": domain, "file_format": "PDF", "link": pdf_link}
+                )
+            except:
+                pass
+
+        # 构造最终的 Serpapi 字典
+        serpapi_item = {
+            "position": position,
+            "title": title,
+            "result_id": result_id,
+            "link": link,
+            "snippet": snippet,
+            "publication_info": publication_info,
+            "inline_links": {"cited_by": {"total": cited_by_count}},
+        }
+
+        # 仅在有内容时添加 resources 字段
+        if resources:
+            serpapi_item["resources"] = resources
+
+        serpapi_list.append(serpapi_item)
+
+    return serpapi_list
 
 
 async def is_key_valid(api_key: str) -> bool:
@@ -121,31 +205,107 @@ async def download_pdf(url: str) -> str:
     return ""
 
 
+async def http_search(client, method, url, params=None, json=None):
+    return await client.getattr(method)(url, params=params, json=json)
+
+
+@alru_cache(maxsize=Config.STABLE_CACHE_MAXSIZE, ttl=Config.STABLE_CACHE_TTL)
+async def stable_search(query: str, engine: str = "google"):
+    """稳定的search，例如，文献search"""
+    return await search_server(query, engine)
+
+
+@alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
+async def realtime_search(query: str, engine: str = "google"):
+    """实时的search，例如，新闻等"""
+    return await search_server(query, engine)
+
+
+async def search_server(query: str, engine: str = "google"):
+    """搜索服务"""
+    if Config.SEARCH_ENABLE == "SERPAPI":
+        return await serpapi_search_util(query=query, engine=engine)
+    elif Config.SEARCH_ENABLE == "SERPER":
+        return await serper_search_util(query=query, engine=engine)
+    else:
+        logger.error(f"Not Suppor Search: {Config.SEARCH_ENABLE}")
+        return {}
+
+
 async def serpapi_search_util(query: str, engine: str = "google") -> list:
     global SERPAPI_API_KEYS
     while SERPAPI_API_KEYS:
         api_key = SERPAPI_API_KEYS[0]
         async with httpx.AsyncClient() as client:
             params = {"q": query, "engine": engine, "api_key": api_key}
-
-            logger.info(f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'}")
-            response = await client.get(Config.SERPAPI_SERVER + "/search", params=params)
-
+            logger.info(
+                f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'} {params}"
+            )
+            response = await client.get(
+                Config.SERPAPI_SERVER + "/search", params=params
+            )
             if response.status_code == 200:
                 result = response.json()
                 return result.get("organic_results", [])
             else:
-                if response.status_code == 429 and 'Your account has run out of searches' in response.text:
+                if (
+                    response.status_code == 429
+                    and "Your account has run out of searches" in response.text
+                ):
                     SERPAPI_API_KEYS = SERPAPI_API_KEYS[1:]
-                    logger.error(f"SerpAPI Key Out of searches :{api_key[:5]}...{api_key[-5:]}")
+                    logger.error(
+                        f"SerpAPI Key Out of searches :{api_key[:5]}...{api_key[-5:]}"
+                    )
                     continue
 
                 logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
-                raise Exception(f"SerpAPI error: {response.status_code} - {response.text}")
+                raise Exception(
+                    f"SerpAPI error: {response.status_code} - {response.text}"
+                )
 
-    logger.error(f"SerpAPI KEYS EMPTY")
-    raise Exception(f"SerpAPI Error")
+    logger.error("SerpAPI KEYS EMPTY")
+    raise Exception("SerpAPI Error")
 
+
+async def serper_search_util(query: str, engine: str = ""):
+    global SERPER_API_KEYS
+    while SERPER_API_KEYS:
+        api_key = SERPER_API_KEYS[0]
+        async with httpx.AsyncClient() as client:
+            url_path = ENGINE_MAPS.get(engine)
+            if not url_path:
+                logger.warning(f"New Engine For Serper: {engine}")
+                url_path = engine.split("_")[-1]
+            params = {"q": query, "apiKey": api_key}
+
+            logger.info(
+                f"正在使用 Serper 搜索: {Config.SERPER_SERVER + f'/{url_path}'} {params}"
+            )
+            response = await client.get(
+                Config.SERPER_SERVER + f"/{url_path}", params=params
+            )
+
+            if response.status_code == 200:
+                result = response.json()
+                return convert_serper_to_serpapi(result.get("organic", []))
+            else:
+                if response.status_code == 429:
+                    SERPER_API_KEYS = SERPER_API_KEYS[1:]
+                    logger.error(
+                        f"Serper Key Out of searches :{api_key[:5]}...{api_key[-5:]}"
+                    )
+                    continue
+
+                logger.error(f"Serper 错误: {response.status_code} - {response.text}")
+                raise Exception(
+                    f"Serper error: {response.status_code} - {response.text}"
+                )
+
+    logger.error("Serper KEYS EMPTY")
+    raise Exception("Serper Error")
+
+
+@alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
 async def firecrawl_scrape_util(url, parse_pdf=False) -> FireCrawlSuccessResponse:
     # 优先尝试下载pdf
     if not parse_pdf:
