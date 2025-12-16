@@ -237,10 +237,11 @@ async def serpapi_search_util(query: str, engine: str = "google") -> list:
     while SERPAPI_API_KEYS:
         api_key = SERPAPI_API_KEYS[0]
         async with httpx.AsyncClient() as client:
-            params = {"q": query, "engine": engine, "api_key": api_key}
+            params = {"q": query, "engine": engine}
             logger.info(
                 f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'} {params}"
             )
+            params["api_key"] = api_key
             response = await client.get(
                 Config.SERPAPI_SERVER + "/search", params=params
             )
@@ -276,11 +277,11 @@ async def serper_search_util(query: str, engine: str = ""):
             if not url_path:
                 logger.warning(f"New Engine For Serper: {engine}")
                 url_path = engine.split("_")[-1]
-            params = {"q": query, "apiKey": api_key}
-
+            params = {"q": query}
             logger.info(
                 f"正在使用 Serper 搜索: {Config.SERPER_SERVER + f'/{url_path}'} {params}"
             )
+            params["apiKey"] = api_key
             response = await client.get(
                 Config.SERPER_SERVER + f"/{url_path}", params=params
             )
