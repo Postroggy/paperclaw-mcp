@@ -21,6 +21,25 @@ class FireCrawlRequest(BaseModel):
     parse_pdf: bool = Field(default=False, description="是否解析 PDF")
 
 
+class PaperSearchRequest(BaseModel):
+    """学术搜索请求模型"""
+
+    q: str = Field(..., description="查询关键词")
+    platforms: List[str] = Field(
+        default_factory=list,
+        description="搜索平台列表；为空时使用默认平台（OpenAlex、SemanticScholar、GoogleScholar、arXiv、PubMed、Crossref、InfoXMed）",
+    )
+    final_limit: int | None = Field(
+        default=None,
+        ge=1,
+        description="最终返回文献数（默认读取 PAPERSEARCH_FINAL_LIMIT；会被 PAPERSEARCH_FINAL_LIMIT_MAX 限制）",
+    )
+    summary_enabled: bool | None = Field(
+        default=None,
+        description="是否开启 AI 摘要生成 agent_remark（默认读取 PAPERSEARCH_SUMMARY_ENABLED）",
+    )
+
+
 class BaseResponse(BaseModel):
     """响应模型"""
 

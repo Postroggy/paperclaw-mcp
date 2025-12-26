@@ -1,5 +1,5 @@
 version = 1
-revision = 2
+revision = 3
 requires-python = ">=3.13"
 
 [[package]]
@@ -978,6 +978,7 @@ dependencies = [
     { name = "fastapi-mcp" },
     { name = "firecrawl" },
     { name = "loguru" },
+    { name = "requests" },
 ]
 
 [package.metadata]
@@ -986,6 +987,7 @@ requires-dist = [
     { name = "fastapi-mcp", specifier = ">=0.4.0" },
     { name = "firecrawl", specifier = ">=4.4.0" },
     { name = "loguru", specifier = ">=0.7.3" },
+    { name = "requests", specifier = ">=2.31.0" },
 ]
 
 [[package]]
