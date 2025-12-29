@@ -10,3 +10,6 @@ wheels/
 .venv/
 
 .vscode/
+
+# Logs and databases
+Logs/

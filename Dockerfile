@@ -15,7 +15,7 @@ RUN pip install uv
 
 # 复制应用代码
 COPY src /app/src
-COPY main.py .env.* demo.py /app
+COPY main.py .env.* /app
 
 # 运行应用
 CMD ["uv", "run", "main.py"]
