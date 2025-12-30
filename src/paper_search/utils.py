@@ -76,7 +76,8 @@ def jaccard_similarity(a: str, b: str) -> float:
 def safe_xml_fromstring(xml_text: str, *, max_chars: int = 5_000_000) -> ET.Element:
     """
     Parse XML defensively to reduce DoS risk from DTD/entity expansion.
-    - Rejects DOCTYPE/ENTITY declarations.
+    - Strips DOCTYPE declarations (common in PubMed XML) to avoid DTD processing.
+    - Rejects ENTITY declarations.
     - Rejects overly large payloads.
     """
     xml_text = xml_text or ""
@@ -85,6 +86,12 @@ def safe_xml_fromstring(xml_text: str, *, max_chars: int = 5_000_000) -> ET.Elem
     if max_chars > 0 and len(xml_text) > max_chars:
         raise ValueError("xml too large")
     low = xml_text.casefold()
-    if "<!doctype" in low or "<!entity" in low:
-        raise ValueError("xml contains disallowed doctype/entity declarations")
+    # PubMed efetch XML contains a DOCTYPE with an external DTD. We don't need the DTD for parsing,
+    # and keeping it can enable DTD-related attack surface in some XML parsers.
+    if "<!doctype" in low:
+        # Best-effort: remove the DOCTYPE (with optional internal subset) while keeping the XML content.
+        xml_text = re.sub(r"(?is)<!doctype[^>]*(\[[\s\S]*?\])?\s*>", "", xml_text, count=1)
+        low = xml_text.casefold()
+    if "<!entity" in low:
+        raise ValueError("xml contains disallowed entity declarations")
     return ET.fromstring(xml_text)

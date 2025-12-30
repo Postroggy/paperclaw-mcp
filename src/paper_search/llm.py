@@ -402,8 +402,7 @@ async def generate_agent_remark(
     max_abstract_chars: int = 3000,
 ) -> str:
     if not (cfg.base_url and cfg.api_key and model):
-        # Minimal fallback that still fills the required field.
-        return f"未配置大模型摘要服务；标题：{normalize_whitespace(paper.title)}"
+        return ""
     try:
         content = await chat_completion(
             client,
@@ -413,10 +412,10 @@ async def generate_agent_remark(
             temperature=0.3,
             max_tokens=512,
         )
-        return normalize_whitespace(content) or f"标题：{normalize_whitespace(paper.title)}"
+        return normalize_whitespace(content)
     except Exception as e:
         debug(f"LLM summary failed; title={normalize_whitespace(paper.title)[:80]} error={e}")
-        return f"摘要生成失败；标题：{normalize_whitespace(paper.title)}"
+        return ""
 
 
 async def generate_agent_remarks_batch(

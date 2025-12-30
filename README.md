@@ -154,7 +154,7 @@ curl -X POST "http://localhost:8000/api/paper_search" \
 说明：
 - `platforms` 为空时使用默认平台；支持：`OpenAlex`、`SemanticScholar`、`GoogleScholar`、`arXiv`、`PubMed`、`Crossref`、`InfoXMed`。
 - `final_limit` 为空时读取 `.env` 的 `PAPERSEARCH_FINAL_LIMIT`，且会被 `PAPERSEARCH_FINAL_LIMIT_MAX` 限制；若检索不足会返回已找到的结果。
-- `summary_enabled` 为空时读取 `.env` 的 `PAPERSEARCH_SUMMARY_ENABLED`；开启后会调用 LLM 生成 `agent_remark`（未配置 LLM 时会返回降级提示）。
+- `summary_enabled` 为空时读取 `.env` 的 `PAPERSEARCH_SUMMARY_ENABLED`；开启后会调用 LLM 生成 `agent_remark`（未配置/生成失败时 `agent_remark` 为空字符串）。
 - `GoogleScholar` 的 `abstract` 来自搜索结果 snippet（可能带省略号）；如需更完整摘要，建议同时启用 `arXiv/OpenAlex/SemanticScholar` 等元数据平台进行合并补全。
 
 ##### 配置参数
@@ -238,4 +238,3 @@ curl -X POST "http://localhost:8000/api/paper_search" \
 ├── README.md
 └── pyproject.toml          # 项目配置
 ```
-
