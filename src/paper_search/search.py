@@ -147,6 +147,8 @@ async def _run_searchers(
         if logger is not None:
             logger.info(f"[paper_search] platform={platform_name} search_time_s={elapsed_s:.3f}")
         if isinstance(result, Exception):
+            if logger is not None:
+                logger.warning(f"[paper_search] platform={platform_name} search failed: {result}")
             debug(f"platform={platform_name} search failed: {result}")
             continue
         debug(f"platform={platform_name} results={len(result)}")
@@ -506,7 +508,7 @@ async def _fill_agent_remarks(
         for p in papers:
             if not p.agent_remark:
                 # 关闭摘要生成,不生成摘要
-                p.agent_remark = f""
+                p.agent_remark = ""
         return
 
     cfg = LLMConfig(
@@ -519,9 +521,10 @@ async def _fill_agent_remarks(
 
     llm_ready = bool(cfg.base_url and cfg.api_key and settings.summary_model)
     if not llm_ready:
+        debug("LLM not configured; skip agent_remark generation.")
         for p in papers:
             if not p.agent_remark:
-                p.agent_remark = f"未配置大模型摘要服务；标题：{normalize_whitespace(p.title)}"
+                p.agent_remark = ""
         return
 
     max_concurrency = max(int(settings.summary_max_concurrency), 1)
@@ -531,9 +534,9 @@ async def _fill_agent_remarks(
         max_papers = len(papers)
 
     to_summarize = papers[:max_papers]
-    for p in papers[max_papers:]:
-        if not p.agent_remark:
-            p.agent_remark = f"未生成摘要（SUMMARY_MAX_PAPERS 限制）；标题：{normalize_whitespace(p.title)}"
+    skipped = papers[max_papers:]
+    if skipped:
+        debug(f"SUMMARY_MAX_PAPERS reached ({max_papers}); skip {len(skipped)} papers.")
 
     sem = asyncio.Semaphore(max_concurrency)
 
