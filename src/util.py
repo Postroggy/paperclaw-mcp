@@ -18,6 +18,7 @@ ENGINE_MAPS = {
     "google": "search",
     "google_light": "search",
     "google_scholar": "scholar",
+    "google_patents": "patents",
 }
 
 
