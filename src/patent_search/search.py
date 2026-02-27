@@ -6,6 +6,7 @@ from typing import Iterable
 
 from .config import Settings
 from .http_client import HTTPClient
+from .llm import LLMConfig, rerank
 from .models import Patent
 from .platforms import resolve_platform
 from .utils import normalize_whitespace, title_fingerprint
@@ -101,6 +102,41 @@ async def _search_all_platforms(
     return all_patents
 
 
+async def _rerank_patents(
+    client: HTTPClient,
+    query: str,
+    patents: list[Patent],
+    settings: Settings,
+) -> list[Patent]:
+    """使用 LLM 对专利进行重排序"""
+    if not settings.rerank_model:
+        return patents
+
+    # 构建文档列表
+    docs = []
+    for p in patents:
+        text = f"{p.title}\n{p.abstract}"
+        if len(text) > settings.rerank_max_doc_chars:
+            text = text[:settings.rerank_max_doc_chars]
+        docs.append(text)
+
+    try:
+        llm_config = LLMConfig(
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
+            model=settings.rerank_model,
+        )
+        scores = await rerank(llm_config, query=query, docs=docs, timeout_s=settings.rerank_timeout_s)
+
+        # 按分数排序
+        scored = list(zip(patents, scores))
+        scored.sort(key=lambda x: x[1], reverse=True)
+        return [p for p, _ in scored]
+    except Exception:
+        # 重排序失败，返回原顺序
+        return patents
+
+
 async def search_patents(
     query: str,
     platforms: list[str] | None = None,
@@ -133,8 +169,12 @@ async def search_patents(
     # 2. 去重
     patents = _dedupe_patents(results)
 
-    # 3. 截取最终数量
+    # 3. LLM 重排序（可选）
+    if enable_rerank and settings.rerank_model:
+        patents = await _rerank_patents(client, query, patents, settings)
+
+    # 4. 截取最终数量
     patents = patents[:limit]
 
-    # 4. 转换为字典
+    # 5. 转换为字典
     return [p.to_dict() for p in patents]
