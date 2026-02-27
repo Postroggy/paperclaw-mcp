@@ -40,6 +40,38 @@ class PaperSearchRequest(BaseModel):
     )
 
 
+class PatentSearchRequest(BaseModel):
+    """专利搜索请求模型"""
+
+    query: str = Field(..., description="搜索关键词")
+    platforms: List[str] = Field(
+        default=["google_patents"],
+        description="搜索平台列表",
+    )
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="返回结果数量",
+    )
+    enable_rerank: bool = Field(
+        default=True,
+        description="启用 LLM 重排序",
+    )
+    enable_summary: bool = Field(
+        default=True,
+        description="启用中文摘要生成",
+    )
+
+
+class PatentSearchResponse(BaseModel):
+    """专利搜索响应模型"""
+
+    success: bool
+    data: List[Dict[str, Any]] = Field(default_factory=list)
+    error: str = ""
+
+
 class BaseResponse(BaseModel):
     """响应模型"""
 

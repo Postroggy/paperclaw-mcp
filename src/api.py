@@ -4,10 +4,17 @@ from fastapi import APIRouter, HTTPException
 
 from src.paper_search import search_papers as paper_search_search_papers
 from src.paper_search.config import Settings, load_env_file
+from src.patent_search import search_patents
 
 from src.config import Config
 from src.logger import logger
-from src.model import FireCrawlRequest, PaperSearchRequest, SerpAPISearchRequest
+from src.model import (
+    FireCrawlRequest,
+    PaperSearchRequest,
+    PatentSearchRequest,
+    PatentSearchResponse,
+    SerpAPISearchRequest,
+)
 from src.util import firecrawl_scrape_util, realtime_search, stable_search
 
 router = APIRouter(prefix="/api")
@@ -174,3 +181,68 @@ async def paper_search(request: PaperSearchRequest):
     except Exception as e:
         logger.error(f"PaperSearch 搜索失败: {e}")
         raise HTTPException(status_code=500, detail=f"PaperSearch 搜索失败: {e}")
+
+
+@router.post(
+    "/patent_search",
+    operation_id="patent_search",
+    summary="专利搜索（多平台）",
+    description="""
+    专利搜索（多平台聚合）
+
+    Args:
+        {
+            "query": "Angiopep-2 LRP1",
+            "platforms": ["google_patents"],
+            "limit": 10,
+            "enable_rerank": true,
+            "enable_summary": true
+        }
+
+    Returns:
+        [
+            {
+                "title": "专利标题",
+                "abstract": "摘要",
+                "patent_number": "US1234567B2",
+                "application_number": "申请号",
+                "assignee": "申请人",
+                "inventors": "发明人",
+                "filing_date": "申请日",
+                "publication_date": "公开日",
+                "url": "专利详情页链接",
+                "source_platform": "GooglePatents",
+                "agent_remark": "中文分析摘要（若配置了LLM）"
+            }
+        ]
+    """,
+)
+async def patent_search(request: PatentSearchRequest) -> PatentSearchResponse:
+    """专利搜索 API"""
+    try:
+        if not Config.PATENTSEARCH_ENABLED:
+            raise HTTPException(status_code=503, detail="专利搜索功能未启用")
+
+        logger.info(
+            "向 PatentSearch 发送请求: query_len={} platforms={} limit={} rerank={} summary={}",
+            len(request.query),
+            request.platforms,
+            request.limit,
+            request.enable_rerank,
+            request.enable_summary,
+        )
+
+        results = await search_patents(
+            query=request.query,
+            platforms=request.platforms,
+            limit=request.limit,
+            enable_rerank=request.enable_rerank,
+            enable_summary=request.enable_summary,
+        )
+
+        return PatentSearchResponse(success=True, data=results)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("专利搜索失败")
+        return PatentSearchResponse(success=False, data=[], error=str(e))
