@@ -143,3 +143,7 @@ uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 # 测试案例
 - 任何测试案例修改，都要通知.claude/test/tasks.md文件作为记录
+
+# 文件修改约束
+- **禁止修改**：`Dockerfile`、`docker-compose.yaml`、`.env`、`.env.prod`
+- 这些文件由运维/部署团队管理，开发人员不得修改
