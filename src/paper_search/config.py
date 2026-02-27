@@ -5,91 +5,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
-
-_LOADED_ENV_FILES: set[Path] = set()
-
-
-def _strip_quotes(value: str) -> str:
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-        return value[1:-1]
-    return value
-
-
-def load_env_file(env_path: str | os.PathLike[str] = ".env", *, override: bool = False) -> None:
-    """
-    Minimal .env loader (dotenv-compatible enough for this project).
-    - Supports KEY=VALUE and KEY = "VALUE" (spaces around '=').
-    - Ignores blank lines and comments starting with '#'.
-    """
-    path = Path(env_path)
-    if not path.exists():
-        return
-    if not override and path in _LOADED_ENV_FILES:
-        return
-
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = _strip_quotes(value.strip())
-        if not key:
-            continue
-        if not override and key in os.environ:
-            continue
-        os.environ[key] = value
-    _LOADED_ENV_FILES.add(path)
+# 使用公共模块的环境变量加载函数
+from src.common.config_loader import load_env_file, env_bool, env_int, env_float, maybe_env_int
+from src.common.utils import norm_platform
 
 
 DEFAULT_USER_AGENT: Final[str] = "PaperSearch/0.1"
-
-
-def _env_bool(key: str, default: bool) -> bool:
-    raw = os.getenv(key)
-    if raw is None:
-        return default
-    val = raw.strip().lower()
-    if val in {"1", "true", "yes", "y", "on"}:
-        return True
-    if val in {"0", "false", "no", "n", "off"}:
-        return False
-    return default
-
-
-def _env_int(key: str, default: int) -> int:
-    raw = os.getenv(key)
-    if raw is None:
-        return default
-    try:
-        return int(str(raw).strip())
-    except ValueError:
-        return default
-
-
-def _env_float(key: str, default: float) -> float:
-    raw = os.getenv(key)
-    if raw is None:
-        return default
-    try:
-        return float(str(raw).strip())
-    except ValueError:
-        return default
-
-
-def _maybe_env_int(key: str) -> int | None:
-    raw = os.getenv(key)
-    if raw is None:
-        return None
-    try:
-        return int(str(raw).strip())
-    except ValueError:
-        return None
-
-
-def _norm_platform(name: str) -> str:
-    return "".join(ch for ch in (name or "").casefold() if ch.isalnum())
 
 
 @dataclass(frozen=True)
@@ -174,7 +95,7 @@ class Settings:
         return self.storage_dir / self.pdf_dirname
 
     def limit_for_platform(self, platform: str) -> int:
-        key = _norm_platform(platform)
+        key = norm_platform(platform)
         limit = self.platform_limits.get(key)
         if isinstance(limit, int) and limit > 0:
             return limit
@@ -193,31 +114,31 @@ class Settings:
 
         storage_dir = Path(os.getenv("PAPERSEARCH_STORAGE_DIR", "storage")).expanduser()
 
-        per_platform = _env_int("PAPERSEARCH_PER_PLATFORM_LIMIT", 10)
-        final_limit_max = _env_int("PAPERSEARCH_FINAL_LIMIT_MAX", 50)
+        per_platform = env_int("PAPERSEARCH_PER_PLATFORM_LIMIT", 10)
+        final_limit_max = env_int("PAPERSEARCH_FINAL_LIMIT_MAX", 50)
         if final_limit_max <= 0:
             final_limit_max = 50
 
-        final_limit = _env_int("PAPERSEARCH_FINAL_LIMIT", 10)
+        final_limit = env_int("PAPERSEARCH_FINAL_LIMIT", 10)
         if final_limit <= 0:
             final_limit = 10
         final_limit = min(final_limit, final_limit_max)
 
-        query_max_chars = _env_int("PAPERSEARCH_QUERY_MAX_CHARS", 512)
-        platforms_max = _env_int("PAPERSEARCH_PLATFORMS_MAX", 10)
+        query_max_chars = env_int("PAPERSEARCH_QUERY_MAX_CHARS", 512)
+        platforms_max = env_int("PAPERSEARCH_PLATFORMS_MAX", 10)
 
-        llm_max_concurrency = _env_int("PAPERSEARCH_LLM_MAX_CONCURRENCY", 1)
-        summary_max_concurrency = _env_int("PAPERSEARCH_SUMMARY_MAX_CONCURRENCY", llm_max_concurrency)
-        summary_batch_size = _env_int("PAPERSEARCH_SUMMARY_BATCH_SIZE", 1)
-        summary_max_papers = _env_int("PAPERSEARCH_SUMMARY_MAX_PAPERS", final_limit)
-        summary_abstract_max_chars = _env_int("PAPERSEARCH_SUMMARY_ABSTRACT_MAX_CHARS", 3000)
-        oa_max_concurrency = _env_int("PAPERSEARCH_OA_MAX_CONCURRENCY", 5)
-        doi_enrich_enabled = _env_bool("PAPERSEARCH_DOI_ENRICH_ENABLED", True)
-        doi_enrich_timeout_s = _env_float("PAPERSEARCH_DOI_ENRICH_TIMEOUT_S", 5.0)
-        doi_enrich_max_concurrency = _env_int("PAPERSEARCH_DOI_ENRICH_MAX_CONCURRENCY", 2)
-        rerank_timeout_s = _env_float("PAPERSEARCH_RERANK_TIMEOUT_S", 30.0)
-        rerank_max_retries = _env_int("PAPERSEARCH_RERANK_MAX_RETRIES", 1)
-        rerank_max_doc_chars = _env_int("PAPERSEARCH_RERANK_MAX_DOC_CHARS", 2000)
+        llm_max_concurrency = env_int("PAPERSEARCH_LLM_MAX_CONCURRENCY", 1)
+        summary_max_concurrency = env_int("PAPERSEARCH_SUMMARY_MAX_CONCURRENCY", llm_max_concurrency)
+        summary_batch_size = env_int("PAPERSEARCH_SUMMARY_BATCH_SIZE", 1)
+        summary_max_papers = env_int("PAPERSEARCH_SUMMARY_MAX_PAPERS", final_limit)
+        summary_abstract_max_chars = env_int("PAPERSEARCH_SUMMARY_ABSTRACT_MAX_CHARS", 3000)
+        oa_max_concurrency = env_int("PAPERSEARCH_OA_MAX_CONCURRENCY", 5)
+        doi_enrich_enabled = env_bool("PAPERSEARCH_DOI_ENRICH_ENABLED", True)
+        doi_enrich_timeout_s = env_float("PAPERSEARCH_DOI_ENRICH_TIMEOUT_S", 5.0)
+        doi_enrich_max_concurrency = env_int("PAPERSEARCH_DOI_ENRICH_MAX_CONCURRENCY", 2)
+        rerank_timeout_s = env_float("PAPERSEARCH_RERANK_TIMEOUT_S", 30.0)
+        rerank_max_retries = env_int("PAPERSEARCH_RERANK_MAX_RETRIES", 1)
+        rerank_max_doc_chars = env_int("PAPERSEARCH_RERANK_MAX_DOC_CHARS", 2000)
 
         platform_limits: dict[str, int] = {}
 
@@ -229,7 +150,7 @@ class Settings:
                 if not part or "=" not in part:
                     continue
                 name, value = part.split("=", 1)
-                name = _norm_platform(name.strip())
+                name = norm_platform(name.strip())
                 try:
                     n = int(value.strip())
                 except ValueError:
@@ -248,7 +169,7 @@ class Settings:
             "PAPERSEARCH_PLATFORM_LIMIT_GOOGLESCHOLAR": "googlescholar",
         }
         for env_key, platform_key in explicit_limits.items():
-            v = _maybe_env_int(env_key)
+            v = maybe_env_int(env_key)
             if v is not None and v > 0:
                 platform_limits[platform_key] = v
 
@@ -267,7 +188,7 @@ class Settings:
             unpaywall_email=unpaywall_email,
             openalex_mailto=openalex_mailto,
             crossref_mailto=crossref_mailto,
-            infoxmed_category=_env_int("PAPERSEARCH_INFOXMED_CATEGORY", 0),
+            infoxmed_category=env_int("PAPERSEARCH_INFOXMED_CATEGORY", 0),
             infoxmed_field=(os.getenv("PAPERSEARCH_INFOXMED_FIELD") or "").strip(),
             infoxmed_filter=(os.getenv("PAPERSEARCH_INFOXMED_FILTER") or "").strip(),
             infoxmed_sort=(os.getenv("PAPERSEARCH_INFOXMED_SORT") or "").strip(),
@@ -278,13 +199,13 @@ class Settings:
             rerank_model=(os.getenv("PAPERSEARCH_RERANK_MODELNAME") or "").strip(),
             summary_model=(os.getenv("PAPERSEARCH_SUMMARY_MODELNAME") or "").strip(),
             llm_max_concurrency=llm_max_concurrency,
-            llm_max_retries=_env_int("PAPERSEARCH_LLM_MAX_RETRIES", 5),
-            llm_retry_base_delay=_env_float("PAPERSEARCH_LLM_RETRY_BASE_DELAY", 1.0),
-            llm_retry_max_delay=_env_float("PAPERSEARCH_LLM_RETRY_MAX_DELAY", 30.0),
+            llm_max_retries=env_int("PAPERSEARCH_LLM_MAX_RETRIES", 5),
+            llm_retry_base_delay=env_float("PAPERSEARCH_LLM_RETRY_BASE_DELAY", 1.0),
+            llm_retry_max_delay=env_float("PAPERSEARCH_LLM_RETRY_MAX_DELAY", 30.0),
             rerank_timeout_s=max(float(rerank_timeout_s), 0.1),
             rerank_max_retries=max(int(rerank_max_retries), 0),
             rerank_max_doc_chars=max(int(rerank_max_doc_chars), 200),
-            summary_enabled=_env_bool("PAPERSEARCH_SUMMARY_ENABLED", True),
+            summary_enabled=env_bool("PAPERSEARCH_SUMMARY_ENABLED", True),
             summary_max_concurrency=summary_max_concurrency,
             summary_batch_size=summary_batch_size,
             summary_max_papers=summary_max_papers,

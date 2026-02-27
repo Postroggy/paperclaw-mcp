@@ -8,6 +8,7 @@ import re
 import time
 from typing import Iterable
 
+from src.common.utils import norm_platform
 from .config import DEFAULT_USER_AGENT, Settings, load_env_file
 from .debug import debug
 from .http_client import HTTPClient
@@ -29,8 +30,7 @@ except Exception:  # pragma: no cover
     logger = None  # type: ignore
 
 
-def _norm_platform_name(name: str) -> str:
-    return "".join(ch for ch in (name or "").casefold() if ch.isalnum())
+# _norm_platform_name 已移至 src.common.utils.norm_platform
 
 
 def _looks_like_snippet(text: str) -> bool:
@@ -123,7 +123,7 @@ async def _run_searchers(
     selected: list[tuple[str, callable]] = []
     seen: set[str] = set()
     for name in platforms:
-        key = _norm_platform_name(name)
+        key = norm_platform(name)
         if not key or key in seen:
             continue
         fn = resolve_platform(name)
