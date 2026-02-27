@@ -1,9 +1,13 @@
 """专利搜索核心逻辑"""
 from __future__ import annotations
 
+import asyncio
 from typing import Iterable
 
+from .config import Settings
+from .http_client import HTTPClient
 from .models import Patent
+from .platforms import resolve_platform
 from .utils import normalize_whitespace, title_fingerprint
 
 
@@ -68,3 +72,69 @@ def _dedupe_patents(patents: Iterable[Patent]) -> list[Patent]:
         by_title[title_key] = patent
 
     return ordered
+
+
+async def _search_all_platforms(
+    client: HTTPClient,
+    query: str,
+    platform_names: list[str],
+    settings: Settings,
+) -> list[Patent]:
+    """并发搜索所有平台"""
+    async def search_one(platform_name: str) -> list[Patent]:
+        searcher = resolve_platform(platform_name)
+        if not searcher:
+            return []
+        limit = settings.limit_for_platform(platform_name)
+        return await searcher(client, query=query, limit=limit, settings=settings)
+
+    tasks = [search_one(name) for name in platform_names]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    all_patents: list[Patent] = []
+    for result in results:
+        if isinstance(result, Exception):
+            continue
+        if isinstance(result, list):
+            all_patents.extend(result)
+
+    return all_patents
+
+
+async def search_patents(
+    query: str,
+    platforms: list[str] | None = None,
+    limit: int = 10,
+    enable_rerank: bool = True,
+    enable_summary: bool = True,
+) -> list[dict]:
+    """
+    专利搜索主入口
+
+    Args:
+        query: 搜索关键词
+        platforms: 指定平台列表（默认全部）
+        limit: 返回结果数量
+        enable_rerank: 启用 LLM 重排序
+        enable_summary: 启用中文摘要生成
+
+    Returns:
+        专利字典列表
+    """
+    settings = Settings.from_env()
+    client = HTTPClient()
+
+    # 默认平台
+    platform_names = platforms or ["google_patents"]
+
+    # 1. 并发搜索
+    results = await _search_all_platforms(client, query, platform_names, settings)
+
+    # 2. 去重
+    patents = _dedupe_patents(results)
+
+    # 3. 截取最终数量
+    patents = patents[:limit]
+
+    # 4. 转换为字典
+    return [p.to_dict() for p in patents]
