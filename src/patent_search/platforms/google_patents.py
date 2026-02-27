@@ -1,6 +1,8 @@
 """Google Patents 搜索器（复用现有 web_search 框架）"""
 from __future__ import annotations
 
+import httpx
+
 from ..config import Settings
 from ..http_client import HTTPClient
 from ..models import Patent
@@ -13,26 +15,20 @@ async def search_google_patents(
     """
     搜索 Google Patents
 
-    复用 src.util.stable_search，支持缓存和 API 密钥轮换。
+    复用 Serper API，支持多密钥轮换。
 
     注意：client 参数暂时未使用，保留用于未来扩展
     """
-    # 延迟导入避免循环依赖
-    from src.util import stable_search
-
-    # 调用现有的 stable_search，直接获取原始 Serper 数据
     from src.config import Config
-    import httpx
 
-    global SERPER_API_KEYS
-    SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
+    # 使用局部变量进行密钥轮换，避免全局变量的并发问题
+    api_keys = [key.strip() for key in Config.SERPER_API_KEY.split(",") if key.strip()]
 
-    while SERPER_API_KEYS:
-        api_key = SERPER_API_KEYS[0]
+    for api_key in api_keys:
         async with httpx.AsyncClient() as http_client:
             params = {"q": query, "apiKey": api_key}
             response = await http_client.get(
-                Config.SERPER_SERVER + "/patents", params=params
+                Config.SERPER_SERVER + "/patents", params=params, timeout=30.0
             )
 
             if response.status_code == 200:
@@ -44,13 +40,15 @@ async def search_google_patents(
                     if patent:
                         patents.append(patent)
                 return patents
+            elif response.status_code == 429:
+                # 配额用尽，尝试下一个密钥
+                continue
             else:
-                if response.status_code == 429:
-                    SERPER_API_KEYS = SERPER_API_KEYS[1:]
-                    continue
+                # 其他错误直接抛出
                 raise Exception(f"Serper error: {response.status_code}")
 
-    raise Exception("Serper KEYS EMPTY")
+    # 所有密钥都不可用
+    raise Exception("所有 Serper API 密钥配额已用完")
 
 
 def _parse_patent(item: dict) -> Patent | None:

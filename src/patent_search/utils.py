@@ -2,13 +2,7 @@
 from __future__ import annotations
 
 import re
-
-
-def normalize_whitespace(text: str) -> str:
-    """规范化空白字符"""
-    if not text:
-        return ""
-    return " ".join(text.split())
+from src.common.utils import normalize_whitespace, norm_platform
 
 
 def title_fingerprint(title: str) -> str:
@@ -29,3 +23,11 @@ def extract_patent_number(url: str) -> str:
     if match:
         return match.group(1)
     return ""
+
+
+__all__ = [
+    "normalize_whitespace",
+    "norm_platform",
+    "title_fingerprint",
+    "extract_patent_number",
+]

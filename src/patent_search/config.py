@@ -7,15 +7,12 @@ from pathlib import Path
 
 # 复用 paper_search 的环境加载函数
 from src.paper_search.config import load_env_file, _env_bool, _env_int
+# 使用 common 模块的工具函数
+from src.common.utils import norm_platform
 
 
 # 加载环境变量
 load_env_file()
-
-
-def _norm_platform(name: str) -> str:
-    """规范化平台名称"""
-    return "".join(ch for ch in (name or "").casefold() if ch.isalnum())
 
 
 @dataclass(frozen=True)
@@ -65,7 +62,7 @@ class Settings:
                 if not part or "=" not in part:
                     continue
                 name, value = part.split("=", 1)
-                name = _norm_platform(name.strip())
+                name = norm_platform(name.strip())
                 try:
                     n = int(value.strip())
                 except ValueError:
@@ -126,7 +123,7 @@ class Settings:
 
     def limit_for_platform(self, platform: str) -> int:
         """获取指定平台的限制数量"""
-        key = _norm_platform(platform)
+        key = norm_platform(platform)
         limit = self.platform_limits.get(key)
         if isinstance(limit, int) and limit > 0:
             return limit
