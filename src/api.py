@@ -200,24 +200,10 @@ async def paper_search(request: PaperSearchRequest):
         }
 
     Returns:
-        [
-            {
-                "title": "专利标题",
-                "abstract": "摘要",
-                "patent_number": "US1234567B2",
-                "application_number": "申请号",
-                "assignee": "申请人",
-                "inventors": "发明人",
-                "filing_date": "申请日",
-                "publication_date": "公开日",
-                "url": "专利详情页链接",
-                "source_platform": "GooglePatents",
-                "agent_remark": "中文分析摘要（若配置了LLM）"
-            }
-        ]
+        专利列表，同 paper_search 格式
     """,
 )
-async def patent_search(request: PatentSearchRequest) -> PatentSearchResponse:
+async def patent_search(request: PatentSearchRequest):
     """专利搜索 API"""
     try:
         if not Config.PATENTSEARCH_ENABLED:
@@ -239,10 +225,9 @@ async def patent_search(request: PatentSearchRequest) -> PatentSearchResponse:
             enable_rerank=request.enable_rerank,
             enable_summary=request.enable_summary,
         )
-
-        return PatentSearchResponse(success=True, data=results)
+        return results
     except HTTPException:
         raise
     except Exception as e:
         logger.exception("专利搜索失败")
-        return PatentSearchResponse(success=False, data=[], error=str(e))
+        raise HTTPException(status_code=500, detail=f"专利搜索失败: {e}")

@@ -39,6 +39,7 @@ class Patent:
     # 元数据
     source_platform: str = ""       # 来源平台
     url: str = ""                   # 专利详情页URL
+    pdf_url: str = ""                # PDF 下载链接
     status: str = ""                # 法律状态
     agent_remark: str = ""          # LLM生成的分析摘要
 
@@ -66,6 +67,7 @@ class Patent:
             "family_members": self.family_members,
             "source_platform": self.source_platform,
             "url": self.url,
+            "pdf_url": self.pdf_url,
             "status": self.status,
             "agent_remark": self.agent_remark,
         }

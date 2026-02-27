@@ -142,47 +142,56 @@ async def _generate_summaries(
     patents: list[Patent],
     settings: Settings,
 ) -> list[Patent]:
-    """批量生成中文摘要"""
-    if not patents or not settings.summary_enabled:
+    """批量生成中文摘要或获取 PDF 内容"""
+    if not patents:
         return patents
 
     limit = min(len(patents), settings.summary_max_patents)
     patents_to_summarize = patents[:limit]
 
-    # 构建输入
-    texts = []
-    for p in patents_to_summarize:
-        text = f"标题：{p.title}\n摘要：{p.abstract}"
-        if len(text) > settings.summary_abstract_max_chars:
-            text = text[:settings.summary_abstract_max_chars]
-        texts.append(text)
+    # 复用 PDF 下载函数
+    from src.util import download_pdf
 
-    # 专利专用的摘要提示词
-    prompt = (
-        "请用中文总结该专利的核心技术创新点、保护范围和可能的竞争对手。"
-        "输出格式简洁明了，不超过 200 字。"
-    )
+    for patent in patents_to_summarize:
+        # 优先使用 PDF 内容
+        if patent.pdf_url:
+            try:
+                pdf_content = await download_pdf(patent.pdf_url)
+                if pdf_content:
+                    # 将 PDF base64 存入 agent_remark
+                    patent.agent_remark = pdf_content
+                    continue
+            except Exception:
+                pass
 
-    try:
-        llm_config = LLMConfig(
-            base_url=settings.llm_base_url,
-            api_key=settings.llm_api_key,
-            model=settings.summary_model or settings.rerank_model,
-        )
+        # PDF 失败或没有 PDF，使用 LLM 生成摘要
+        if settings.summary_enabled and settings.summary_model:
+            text = f"标题：{patent.title}\n摘要：{patent.abstract}"
+            if len(text) > settings.summary_abstract_max_chars:
+                text = text[:settings.summary_abstract_max_chars]
 
-        summaries = await generate_agent_remarks_batch(
-            llm_config,
-            texts=texts,
-            prompt=prompt,
-            max_concurrency=settings.summary_max_concurrency,
-        )
+            prompt = (
+                "请用中文总结该专利的核心技术创新点、保护范围和可能的竞争对手。"
+                "输出格式简洁明了，不超过 200 字。"
+            )
 
-        for patent, summary in zip(patents_to_summarize, summaries):
-            patent.agent_remark = summary
+            try:
+                llm_config = LLMConfig(
+                    base_url=settings.llm_base_url,
+                    api_key=settings.llm_api_key,
+                    model=settings.summary_model or settings.rerank_model,
+                )
 
-    except Exception:
-        # 摘要生成失败，继续执行
-        pass
+                summary = await generate_agent_remarks_batch(
+                    llm_config,
+                    texts=[text],
+                    prompt=prompt,
+                    max_concurrency=1,
+                )
+                if summary:
+                    patent.agent_remark = summary[0]
+            except Exception:
+                pass
 
     return patents
 

@@ -20,20 +20,41 @@ async def search_google_patents(
     # 延迟导入避免循环依赖
     from src.util import stable_search
 
-    # 调用现有的 stable_search
-    raw_results = await stable_search(query, engine="google_patents")
+    # 调用现有的 stable_search，直接获取原始 Serper 数据
+    from src.config import Config
+    import httpx
 
-    patents: list[Patent] = []
-    for item in raw_results[:limit]:
-        patent = _parse_patent(item)
-        if patent:
-            patents.append(patent)
+    global SERPER_API_KEYS
+    SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
 
-    return patents
+    while SERPER_API_KEYS:
+        api_key = SERPER_API_KEYS[0]
+        async with httpx.AsyncClient() as http_client:
+            params = {"q": query, "apiKey": api_key}
+            response = await http_client.get(
+                Config.SERPER_SERVER + "/patents", params=params
+            )
+
+            if response.status_code == 200:
+                result = response.json()
+                raw_results = result.get("organic", [])
+                patents: list[Patent] = []
+                for item in raw_results[:limit]:
+                    patent = _parse_patent(item)
+                    if patent:
+                        patents.append(patent)
+                return patents
+            else:
+                if response.status_code == 429:
+                    SERPER_API_KEYS = SERPER_API_KEYS[1:]
+                    continue
+                raise Exception(f"Serper error: {response.status_code}")
+
+    raise Exception("Serper KEYS EMPTY")
 
 
 def _parse_patent(item: dict) -> Patent | None:
-    """将 SerpAPI/Serper 格式转换为 Patent 模型"""
+    """将 Serper 专利格式转换为 Patent 模型"""
     if not item:
         return None
 
@@ -41,22 +62,38 @@ def _parse_patent(item: dict) -> Patent | None:
     snippet = normalize_whitespace(item.get("snippet", ""))
     link = item.get("link", "")
 
-    # 尝试从 link 或其他字段提取专利号
-    patent_number = extract_patent_number(link)
-    if not patent_number:
-        # 有些返回格式可能有 patent_number 字段
-        patent_number = item.get("patent_number", "")
+    # 专利号 - Serper 使用 publicationNumber
+    patent_number = item.get("publicationNumber", "")
 
-    # 提取申请人/发明人（如果在 snippet 中）
-    assignee = ""
-    inventors = ""
+    # 申请号
+    application_number = item.get("applicationNumber", "")
+
+    # 申请人
+    assignee = item.get("assignee", "")
+
+    # 发明人
+    inventor = item.get("inventor", "")
+    inventors = inventor if inventor else ""
+
+    # 日期
+    filing_date = item.get("filingDate", "")
+    publication_date = item.get("publicationDate", "")
+    priority_date = item.get("priorityDate", "")
+
+    # PDF 链接
+    pdf_url = item.get("pdfUrl", "")
 
     return Patent(
         title=title,
         abstract=snippet,
         patent_number=patent_number,
-        url=link,
-        source_platform="GooglePatents",
+        application_number=application_number,
         assignee=assignee,
         inventors=inventors,
+        filing_date=filing_date,
+        publication_date=publication_date,
+        priority_date=priority_date,
+        url=link,
+        pdf_url=pdf_url,
+        source_platform="GooglePatents",
     )
