@@ -6,7 +6,7 @@ from typing import Iterable
 
 from .config import Settings
 from .http_client import HTTPClient
-from .llm import LLMConfig, rerank
+from .llm import LLMConfig, generate_agent_remarks_batch, rerank
 from .models import Patent
 from .platforms import resolve_platform
 from .utils import normalize_whitespace, title_fingerprint
@@ -137,6 +137,56 @@ async def _rerank_patents(
         return patents
 
 
+async def _generate_summaries(
+    client: HTTPClient,
+    patents: list[Patent],
+    settings: Settings,
+) -> list[Patent]:
+    """批量生成中文摘要"""
+    if not patents or not settings.summary_enabled:
+        return patents
+
+    limit = min(len(patents), settings.summary_max_patents)
+    patents_to_summarize = patents[:limit]
+
+    # 构建输入
+    texts = []
+    for p in patents_to_summarize:
+        text = f"标题：{p.title}\n摘要：{p.abstract}"
+        if len(text) > settings.summary_abstract_max_chars:
+            text = text[:settings.summary_abstract_max_chars]
+        texts.append(text)
+
+    # 专利专用的摘要提示词
+    prompt = (
+        "请用中文总结该专利的核心技术创新点、保护范围和可能的竞争对手。"
+        "输出格式简洁明了，不超过 200 字。"
+    )
+
+    try:
+        llm_config = LLMConfig(
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
+            model=settings.summary_model or settings.rerank_model,
+        )
+
+        summaries = await generate_agent_remarks_batch(
+            llm_config,
+            texts=texts,
+            prompt=prompt,
+            max_concurrency=settings.summary_max_concurrency,
+        )
+
+        for patent, summary in zip(patents_to_summarize, summaries):
+            patent.agent_remark = summary
+
+    except Exception:
+        # 摘要生成失败，继续执行
+        pass
+
+    return patents
+
+
 async def search_patents(
     query: str,
     platforms: list[str] | None = None,
@@ -176,5 +226,9 @@ async def search_patents(
     # 4. 截取最终数量
     patents = patents[:limit]
 
-    # 5. 转换为字典
+    # 5. 批量生成中文摘要（可选）
+    if enable_summary and settings.summary_enabled:
+        patents = await _generate_summaries(client, patents, settings)
+
+    # 6. 转换为字典
     return [p.to_dict() for p in patents]
