@@ -1,4 +1,5 @@
 """Google Patents 搜索器（复用现有 web_search 框架）"""
+
 from __future__ import annotations
 
 import httpx

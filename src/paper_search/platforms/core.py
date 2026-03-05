@@ -51,4 +51,3 @@ async def core_find_oa_url(
                 return candidate
 
     return None
-

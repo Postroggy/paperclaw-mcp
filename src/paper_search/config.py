@@ -6,9 +6,14 @@ from pathlib import Path
 from typing import Final
 
 # 使用公共模块的环境变量加载函数
-from src.common.config_loader import load_env_file, env_bool, env_int, env_float, maybe_env_int
+from src.common.config_loader import (
+    load_env_file,
+    env_bool,
+    env_int,
+    env_float,
+    maybe_env_int,
+)
 from src.common.utils import norm_platform
-
 
 DEFAULT_USER_AGENT: Final[str] = "PaperSearch/0.1"
 
@@ -88,7 +93,9 @@ class Settings:
 
     # Internal "pdf_url" string template
     internal_pdf_url_template: str = "/rootAgent/api/download_paper?doi={doi}"
-    internal_pdf_url_no_doi_template: str = "/rootAgent/api/download_paper?title_hash={title_hash}"
+    internal_pdf_url_no_doi_template: str = (
+        "/rootAgent/api/download_paper?title_hash={title_hash}"
+    )
 
     @property
     def pdf_dir(self) -> Path:
@@ -108,9 +115,15 @@ class Settings:
             raw = os.getenv("PAPERSEARCH_CONTACT_EMAILS") or ""
             contact_email = next((e.strip() for e in raw.split(",") if e.strip()), "")
 
-        openalex_mailto = (os.getenv("PAPERSEARCH_OPENALEX_MAILTO") or "").strip() or contact_email
-        crossref_mailto = (os.getenv("PAPERSEARCH_CROSSREF_MAILTO") or "").strip() or contact_email
-        unpaywall_email = (os.getenv("PAPERSEARCH_UNPAYWALL_EMAIL") or "").strip() or contact_email
+        openalex_mailto = (
+            os.getenv("PAPERSEARCH_OPENALEX_MAILTO") or ""
+        ).strip() or contact_email
+        crossref_mailto = (
+            os.getenv("PAPERSEARCH_CROSSREF_MAILTO") or ""
+        ).strip() or contact_email
+        unpaywall_email = (
+            os.getenv("PAPERSEARCH_UNPAYWALL_EMAIL") or ""
+        ).strip() or contact_email
 
         storage_dir = Path(os.getenv("PAPERSEARCH_STORAGE_DIR", "storage")).expanduser()
 
@@ -128,14 +141,20 @@ class Settings:
         platforms_max = env_int("PAPERSEARCH_PLATFORMS_MAX", 10)
 
         llm_max_concurrency = env_int("PAPERSEARCH_LLM_MAX_CONCURRENCY", 1)
-        summary_max_concurrency = env_int("PAPERSEARCH_SUMMARY_MAX_CONCURRENCY", llm_max_concurrency)
+        summary_max_concurrency = env_int(
+            "PAPERSEARCH_SUMMARY_MAX_CONCURRENCY", llm_max_concurrency
+        )
         summary_batch_size = env_int("PAPERSEARCH_SUMMARY_BATCH_SIZE", 1)
         summary_max_papers = env_int("PAPERSEARCH_SUMMARY_MAX_PAPERS", final_limit)
-        summary_abstract_max_chars = env_int("PAPERSEARCH_SUMMARY_ABSTRACT_MAX_CHARS", 3000)
+        summary_abstract_max_chars = env_int(
+            "PAPERSEARCH_SUMMARY_ABSTRACT_MAX_CHARS", 3000
+        )
         oa_max_concurrency = env_int("PAPERSEARCH_OA_MAX_CONCURRENCY", 5)
         doi_enrich_enabled = env_bool("PAPERSEARCH_DOI_ENRICH_ENABLED", True)
         doi_enrich_timeout_s = env_float("PAPERSEARCH_DOI_ENRICH_TIMEOUT_S", 5.0)
-        doi_enrich_max_concurrency = env_int("PAPERSEARCH_DOI_ENRICH_MAX_CONCURRENCY", 2)
+        doi_enrich_max_concurrency = env_int(
+            "PAPERSEARCH_DOI_ENRICH_MAX_CONCURRENCY", 2
+        )
         rerank_timeout_s = env_float("PAPERSEARCH_RERANK_TIMEOUT_S", 30.0)
         rerank_max_retries = env_int("PAPERSEARCH_RERANK_MAX_RETRIES", 1)
         rerank_max_doc_chars = env_int("PAPERSEARCH_RERANK_MAX_DOC_CHARS", 2000)
@@ -181,9 +200,12 @@ class Settings:
             query_max_chars=max(int(query_max_chars), 0),
             platforms_max=max(int(platforms_max), 0),
             contact_email=contact_email,
-            tool_name=(os.getenv("PAPERSEARCH_TOOL_NAME") or "papersearch").strip() or "papersearch",
+            tool_name=(os.getenv("PAPERSEARCH_TOOL_NAME") or "papersearch").strip()
+            or "papersearch",
             ncbi_api_key=(os.getenv("PAPERSEARCH_NCBI_API_KEY") or "").strip(),
-            semantic_api_key=(os.getenv("PAPERSEARCH_SEMANTICSCHOLAR_API_KEY") or "").strip(),
+            semantic_api_key=(
+                os.getenv("PAPERSEARCH_SEMANTICSCHOLAR_API_KEY") or ""
+            ).strip(),
             core_api_key=(os.getenv("PAPERSEARCH_CORE_API_KEY") or "").strip(),
             unpaywall_email=unpaywall_email,
             openalex_mailto=openalex_mailto,
@@ -215,8 +237,12 @@ class Settings:
             doi_enrich_timeout_s=max(float(doi_enrich_timeout_s), 0.1),
             doi_enrich_max_concurrency=max(int(doi_enrich_max_concurrency), 1),
             storage_dir=storage_dir,
-            internal_pdf_url_template=(os.getenv("PAPERSEARCH_INTERNAL_PDF_URL_TEMPLATE") or "").strip()
+            internal_pdf_url_template=(
+                os.getenv("PAPERSEARCH_INTERNAL_PDF_URL_TEMPLATE") or ""
+            ).strip()
             or "/rootAgent/api/download_paper?doi={doi}",
-            internal_pdf_url_no_doi_template=(os.getenv("PAPERSEARCH_INTERNAL_PDF_URL_NO_DOI_TEMPLATE") or "").strip()
+            internal_pdf_url_no_doi_template=(
+                os.getenv("PAPERSEARCH_INTERNAL_PDF_URL_NO_DOI_TEMPLATE") or ""
+            ).strip()
             or "/rootAgent/api/download_paper?title_hash={title_hash}",
         )

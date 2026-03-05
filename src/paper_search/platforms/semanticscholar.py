@@ -19,7 +19,9 @@ async def search_semanticscholar(
         headers["x-api-key"] = settings.semantic_api_key
 
     data = await client.get_json(
-        "https://api.semanticscholar.org/graph/v1/paper/search", params=params, headers=headers
+        "https://api.semanticscholar.org/graph/v1/paper/search",
+        params=params,
+        headers=headers,
     )
     items = data.get("data") or []
 

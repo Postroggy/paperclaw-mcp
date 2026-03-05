@@ -1,4 +1,5 @@
 """LLM 调用模块（复用 paper_search）"""
+
 from __future__ import annotations
 
 # 直接导入 paper_search 的 LLM 功能

@@ -3,7 +3,11 @@ from __future__ import annotations
 from ..config import Settings
 from ..http_client import HTTPClient
 from ..models import Paper
-from ..utils import normalize_doi, normalize_whitespace, openalex_abstract_from_inverted_index
+from ..utils import (
+    normalize_doi,
+    normalize_whitespace,
+    openalex_abstract_from_inverted_index,
+)
 
 
 async def search_openalex(
@@ -19,12 +23,16 @@ async def search_openalex(
     papers: list[Paper] = []
     for item in results[:limit]:
         title = normalize_whitespace(item.get("title") or "")
-        abstract = openalex_abstract_from_inverted_index(item.get("abstract_inverted_index"))
+        abstract = openalex_abstract_from_inverted_index(
+            item.get("abstract_inverted_index")
+        )
 
         doi = normalize_doi(item.get("doi") or "")
         url = ""
         primary = item.get("primary_location") or {}
-        url = (primary.get("landing_page_url") or "").strip() or (item.get("id") or "").strip()
+        url = (primary.get("landing_page_url") or "").strip() or (
+            item.get("id") or ""
+        ).strip()
         if not url and doi:
             url = f"https://doi.org/{doi}"
 

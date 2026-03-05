@@ -1,11 +1,13 @@
-import asyncio
 import base64
 import re
+import random
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import httpx
 from async_lru import alru_cache
 from firecrawl import AsyncFirecrawl
+from firecrawl.v2.types import PDFParser
 
 from src.config import Config
 from src.logger import logger
@@ -20,13 +22,41 @@ ENGINE_MAPS = {
     "google_scholar": "scholar",
     "google_patents": "patents",
 }
+# 常用浏览器 User-Agent 池
+_USER_AGENTS = [
+    # Chrome
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    # Firefox
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:121.0) Gecko/20100101 Firefox/121.0",
+    # Safari
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15",
+    # Edge
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
+]
 
 
-def is_base64(s, url_safe=False):
+@dataclass
+class FireCrawlConfig:
+    """Firecrawl 配置"""
+
+    api_keys: list[str]
+    api_url: str
+    timeout: int
+
+
+def is_base64(s: str, url_safe: bool = False) -> bool:
+    """检查字符串是否为有效的 base64 编码"""
+    if not s:
+        return False
+
     # 处理URL安全版Base64（替换 `-`/`_` 为 `+`/`/`）
     if url_safe:
         s = s.replace("-", "+").replace("_", "/")
 
+    # 长度必须是4的倍数
     if len(s) % 4 != 0:
         return False
 
@@ -39,6 +69,69 @@ def is_base64(s, url_safe=False):
         return True
     except Exception:
         return False
+
+
+def is_pdf_url(url: str) -> bool:
+    """检查 URL 是否指向 PDF 文件"""
+    url_lower = url.lower()
+    return (
+        url_lower.endswith(".pdf")
+        or url_lower.endswith(".pdf/")
+        or ".pdf/" in url_lower
+    )
+
+
+def has_v1_client(client: AsyncFirecrawl) -> bool:
+    """检查客户端是否支持 v1 API"""
+    try:
+        return client.v1 is not None
+    except (AttributeError, TypeError):
+        return False
+
+
+def is_auth_error(error_msg: str) -> bool:
+    """判断是否为认证错误"""
+    if not error_msg:
+        return False
+    error_lower = error_msg.lower()
+    return any(
+        keyword in error_lower
+        for keyword in [
+            "unauthorized",
+            "401",
+            "invalid key",
+            "authentication failed",
+            "forbidden",
+            "403",
+        ]
+    )
+
+
+def remove_key_from_global(api_key: str) -> bool:
+    """从全局列表中移除无效 Key"""
+    global FIRECRAWL_API_KEYS
+    if api_key in FIRECRAWL_API_KEYS:
+        FIRECRAWL_API_KEYS = [k for k in FIRECRAWL_API_KEYS if k != api_key]
+        return True
+    return False
+
+
+def _get_random_headers() -> dict:
+    """生成随机浏览器请求头"""
+    return {
+        "User-Agent": random.choice(_USER_AGENTS),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8,en-US;q=0.7",
+        "Accept-Encoding": "gzip, deflate, br",
+        "DNT": "1",
+        "Connection": "keep-alive",
+        "Upgrade-Insecure-Requests": "1",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+        "Cache-Control": "max-age=0",
+    }
 
 
 def convert_serper_to_serpapi(serper_data_list):
@@ -118,40 +211,7 @@ def convert_serper_to_serpapi(serper_data_list):
     return serpapi_list
 
 
-async def is_key_valid(api_key: str) -> bool:
-    """
-    验证 Firecrawl API Key 是否有效
-    """
-    try:
-        client = AsyncFirecrawl(api_key=api_key)
-        # 调用一个轻量级接口验证 key 有效性
-        usage = await client.get_credit_usage()
-        return True if usage.remaining_credits > 0 else False
-    except Exception as e:
-        logger.warning(f"API Key 验证失败 [{api_key}]: {str(e)}")
-        return False
-
-
-async def get_valid_api_key(api_keys: list[str]) -> str:
-    """
-    并发验证多个 API Key，返回第一个有效的 Key
-    """
-    tasks = [is_key_valid(api_key) for api_key in api_keys]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-
-    valid_keys = [
-        api_keys[i]
-        for i, result in enumerate(results)
-        if isinstance(result, bool) and result
-    ]
-
-    if valid_keys:
-        return valid_keys[0]
-    else:
-        return ""
-
-
-async def download_pdf(url: str) -> str:
+async def download_pdf(url: str, timeout: float = 30.0) -> str:
     """
     下载 PDF 文件并返回 base64 编码的内容。
     如果 URL 指向的资源不是 PDF，则直接返回空字符串。
@@ -159,31 +219,24 @@ async def download_pdf(url: str) -> str:
     try:
         async with httpx.AsyncClient(
             follow_redirects=True,
-            headers={
-                "User-Agent": (
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/120.0.0.0 Safari/537.36"
-                ),
-            },
-            timeout=httpx.Timeout(20.0, connect=10.0),
+            headers=_get_random_headers(),
+            timeout=httpx.Timeout(timeout, connect=10.0),
         ) as client:
             try:
                 head_resp = await client.head(url)
                 head_resp.raise_for_status()
                 content_type = head_resp.headers.get("Content-Type", "").lower()
 
-                if content_type:
-                    if not content_type.startswith("application/pdf"):
-                        logger.info(
-                            f"HEAD 检测到非 PDF 类型，跳过下载: {content_type} ({url})"
-                        )
-                        return ""
+                if content_type and not content_type.startswith("application/pdf"):
+                    logger.debug(
+                        f"HEAD 检测到非 PDF 类型，跳过下载: {content_type} ({url})"
+                    )
+                    return ""
 
             except httpx.RequestError as e:
-                logger.warning(f"HEAD 请求失败，继续尝试下载: {url} ({e})")
+                logger.debug(f"HEAD 请求失败，继续尝试下载: {url} ({e})")
             except httpx.HTTPStatusError as e:
-                logger.warning(
+                logger.debug(
                     f"HEAD 请求返回状态异常 {e.response.status_code}，继续尝试下载: {url}"
                 )
 
@@ -197,11 +250,11 @@ async def download_pdf(url: str) -> str:
             return base64.b64encode(get_resp.content).decode("utf-8")
 
     except httpx.TimeoutException:
-        logger.error(f"下载超时: {url}")
+        logger.warning(f"下载 PDF 超时: {url}")
     except httpx.HTTPStatusError as e:
-        logger.error(f"HTTP 错误: {url} ({e.response.status_code})")
+        logger.warning(f"下载 PDF HTTP 错误: {url} ({e.response.status_code})")
     except Exception as e:
-        logger.exception(f"下载 PDF 时发生未知错误: {url} ({e})")
+        logger.error(f"下载 PDF 时发生未知错误: {url} ({e})")
 
     return ""
 
@@ -291,84 +344,143 @@ async def serper_search_util(query: str, engine: str = ""):
                 result = response.json()
                 return convert_serper_to_serpapi(result.get("organic", []))
             else:
-                if response.status_code == 429:
-                    SERPER_API_KEYS = SERPER_API_KEYS[1:]
-                    logger.error(
-                        f"Serper Key Out of searches :{api_key[:5]}...{api_key[-5:]}"
-                    )
-                    continue
-
-                logger.error(f"Serper 错误: {response.status_code} - {response.text}")
-                raise Exception(
-                    f"Serper error: {response.status_code} - {response.text}"
+                SERPER_API_KEYS = SERPER_API_KEYS[1:]
+                logger.error(
+                    f"Serper Key 失败移除 [{response.status_code}] :{api_key[:5]}...{api_key[-5:]}"
                 )
+                continue
 
     logger.error("Serper KEYS EMPTY")
     raise Exception("Serper Error")
 
 
 @alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
-async def firecrawl_scrape_util(url, parse_pdf=False) -> FireCrawlSuccessResponse:
-    # 优先尝试下载pdf
-    if not parse_pdf:
+async def firecrawl_scrape_util(
+    url: str,
+    parse_pdf: bool = False,
+) -> FireCrawlSuccessResponse:
+    """
+    使用 Firecrawl 爬取 URL 内容
+
+    Args:
+        url: 目标 URL
+        parse_pdf: 是否解析 PDF（False 时返回 base64）
+
+    Returns:
+        FireCrawlSuccessResponse: 包含内容和类型
+
+    Raises:
+        Exception: 所有配置都失败时
+    """
+    global FIRECRAWL_API_KEYS
+
+    # ========== 情况 1: 不解析 PDF，优先尝试直接下载 ==========
+    if not parse_pdf and is_pdf_url(url):
         pdf_content = await download_pdf(url)
         if pdf_content:
+            logger.info(f"直接下载 PDF 成功: {url}")
             return FireCrawlSuccessResponse(type="pdf", content=pdf_content)
+        logger.debug(f"直接下载 PDF 失败，尝试 Firecrawl: {url}")
 
-    firecrawl_configs = []
+    # ========== 构建配置列表 ==========
+    firecrawl_configs: list[FireCrawlConfig] = []
+
+    # 1. 本地部署服务器
     if Config.SELF_FIRECRAWL_SERVER:
-        firecrawl_configs.append(
-            {
-                "api_key": list(filter(None, Config.SELF_FIRECRAWL_API_KEY.split(","))),
-                "api_url": Config.SELF_FIRECRAWL_SERVER,
-                "timeout": Config.SELF_FIRECRAWL_TIMEOUT,
-            }
-        )
-
-    if Config.FIRECRAWL_API_KEY and Config.FIRECRAWL_SERVER:
-        api_keys = list(filter(None, Config.FIRECRAWL_API_KEY.split(",")))
-        valid_api_key = await get_valid_api_key(api_keys)
-        if valid_api_key:
-            logger.info(f"Using Firecrawl API: {valid_api_key[-5:]}")
+        local_keys = list(filter(None, Config.SELF_FIRECRAWL_API_KEY.split(",")))
+        if local_keys:
             firecrawl_configs.append(
-                {
-                    "api_key": valid_api_key,
-                    "api_url": Config.FIRECRAWL_SERVER,
-                    "timeout": Config.FIRECRAWL_TIMEOUT,
-                }
-            )
-
-    detail = "No Firecrawl Server"
-
-    for config in firecrawl_configs:
-        try:
-            client = AsyncFirecrawl(
-                api_url=config["api_url"], api_key=config["api_key"]
-            )
-            if client.v1 and url.endswith(".pdf") and not parse_pdf:
-                result = await client.v1.scrape_url(
-                    url=url,
-                    formats=["markdown"],
-                    parse_pdf=False,
+                FireCrawlConfig(
+                    api_keys=local_keys,
+                    api_url=Config.SELF_FIRECRAWL_SERVER,
+                    timeout=Config.SELF_FIRECRAWL_TIMEOUT,
                 )
-                if not result.success:
-                    detail = result.error
+            )
+
+    # 2. 云端 API
+    if FIRECRAWL_API_KEYS and Config.FIRECRAWL_SERVER:
+        api_keys = list(filter(None, FIRECRAWL_API_KEYS))
+        if api_keys:
+            firecrawl_configs.append(
+                FireCrawlConfig(
+                    api_keys=api_keys,
+                    api_url=Config.FIRECRAWL_SERVER,
+                    timeout=Config.FIRECRAWL_TIMEOUT,
+                )
+            )
+
+    if not firecrawl_configs:
+        raise Exception("No Firecrawl server configured")
+
+    # ========== 尝试各个配置 ==========
+    last_error = "No Firecrawl Server"
+
+    for config_obj in firecrawl_configs:
+        for api_key in config_obj.api_keys:
+            try:
+                client = AsyncFirecrawl(
+                    api_url=config_obj.api_url,
+                    api_key=api_key,
+                )
+
+                # 决定使用 v1 还是 v2
+                use_v1_for_pdf = (
+                    has_v1_client(client) and is_pdf_url(url) and not parse_pdf
+                )
+
+                if use_v1_for_pdf:
+                    # v1: 获取原始 PDF (base64)
+                    logger.debug(f"使用 v1 API 获取原始 PDF: {url}")
+                    result = await client.v1.scrape_url(
+                        url=url,
+                        formats=["markdown"],
+                        parse_pdf=False,
+                    )
+                else:
+                    # v2: 标准爬取（包含 PDF 解析）
+                    scrape_options = {
+                        "formats": ["markdown"],
+                        "only_main_content": True,
+                        "store_in_cache": True,
+                    }
+
+                    # 如果是 PDF，使用 v2 的 PDFParser
+                    if is_pdf_url(url):
+                        scrape_options["parsers"] = [PDFParser(mode="auto")]
+
+                    logger.debug(f"使用 v2 API 爬取: {url}")
+                    result = await client.scrape(url=url, **scrape_options)
+    
+                # 成功
+                content = result.markdown or ""
+                content_type = "pdf" if is_base64(content) else "markdown"
+
+                logger.info(
+                    f"爬取成功[{config_obj.api_url}] "
+                    f"type={content_type}, length={len(content)}, "
+                    f"preview={content[:50]}..."
+                )
+
+                return FireCrawlSuccessResponse(
+                    type=content_type,
+                    content=content,
+                )
+
+            except Exception as e:
+                error_msg = str(e)
+
+                # 认证错误：剔除 Key 并继续尝试下一个
+                if is_auth_error(error_msg):
+                    key_suffix = api_key[-5:] if len(api_key) > 5 else "****"
+                    logger.warning(
+                        f"API Key 无效（异常），已剔除 [{key_suffix}]: {error_msg}"
+                    )
+                    remove_key_from_global(api_key)
                     continue
-            else:
-                result = await client.scrape(
-                    url=url, formats=["markdown"], store_in_cache=True
-                )
 
-            logger.info(
-                f"获取结果成功[{config['api_url']}] {(result.markdown or '')[:100]}"
-            )
-            content_type = "pdf" if is_base64(result.markdown) else "markdown"
-            return FireCrawlSuccessResponse(
-                type=content_type, content=result.markdown or ""
-            )
+                last_error = error_msg
+                logger.error(f"FireCrawl[{config_obj.api_url}] 网络错误: {last_error}")
+                continue
 
-        except Exception as e:
-            logger.error(f"FireCrawl[{config['api_url']}] 网络请求错误: {str(e)}")
-            detail = "Error performing crawl"
-
-    raise Exception(detail)
+    # 所有配置都失败
+    raise Exception(last_error)

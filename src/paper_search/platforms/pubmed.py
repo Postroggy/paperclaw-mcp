@@ -7,7 +7,6 @@ from ..http_client import HTTPClient
 from ..models import Paper
 from ..utils import normalize_doi, normalize_whitespace, safe_xml_fromstring
 
-
 EUTILS_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
 
@@ -60,7 +59,9 @@ def _extract_authors(article: ET.Element) -> str:
     for author in article.findall(".//MedlineCitation/Article/AuthorList/Author"):
         last = normalize_whitespace((author.findtext("LastName", default="") or ""))
         fore = normalize_whitespace((author.findtext("ForeName", default="") or ""))
-        collective = normalize_whitespace((author.findtext("CollectiveName", default="") or ""))
+        collective = normalize_whitespace(
+            (author.findtext("CollectiveName", default="") or "")
+        )
         if collective:
             names.append(collective)
             continue
@@ -82,7 +83,9 @@ async def search_pubmed(
     }
     esearch_params.update(base_params)
 
-    esearch_data = await client.get_json(f"{EUTILS_BASE}/esearch.fcgi", params=esearch_params)
+    esearch_data = await client.get_json(
+        f"{EUTILS_BASE}/esearch.fcgi", params=esearch_params
+    )
     ids = ((esearch_data.get("esearchresult") or {}).get("idlist")) or []
     ids = [i for i in ids if i]
     if not ids:
@@ -91,7 +94,9 @@ async def search_pubmed(
     efetch_params = {"db": "pubmed", "id": ",".join(ids), "retmode": "xml"}
     efetch_params.update(base_params)
 
-    efetch_xml = await client.get_text(f"{EUTILS_BASE}/efetch.fcgi", params=efetch_params)
+    efetch_xml = await client.get_text(
+        f"{EUTILS_BASE}/efetch.fcgi", params=efetch_params
+    )
 
     try:
         root = safe_xml_fromstring(efetch_xml)
@@ -100,7 +105,9 @@ async def search_pubmed(
 
     papers: list[Paper] = []
     for article in root.findall(".//PubmedArticle"):
-        pmid = normalize_whitespace((article.findtext(".//MedlineCitation/PMID", default="") or ""))
+        pmid = normalize_whitespace(
+            (article.findtext(".//MedlineCitation/PMID", default="") or "")
+        )
         title = _extract_title(article)
         abstract = _extract_abstract(article)
         doi = _extract_doi(article)

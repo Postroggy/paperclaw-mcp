@@ -1,4 +1,5 @@
 """异步 HTTP 客户端（共享模块）"""
+
 from __future__ import annotations
 
 import asyncio
@@ -14,6 +15,7 @@ import requests
 
 class HTTPStatusError(RuntimeError):
     """HTTP 错误异常"""
+
     def __init__(
         self,
         method: str,
@@ -34,16 +36,25 @@ class HTTPStatusError(RuntimeError):
 @dataclass
 class HTTPClient:
     """异步 HTTP 客户端"""
+
     timeout: float = 30.0
     headers: Mapping[str, str] | None = None
 
     async def get_json(
-        self, url: str, *, params: Mapping[str, str] | None = None, headers: Mapping[str, str] | None = None
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> Any:
         return await asyncio.to_thread(self._get_json_sync, url, params, headers)
 
     async def get_text(
-        self, url: str, *, params: Mapping[str, str] | None = None, headers: Mapping[str, str] | None = None
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> str:
         return await asyncio.to_thread(self._get_text_sync, url, params, headers)
 
@@ -57,9 +68,15 @@ class HTTPClient:
         return await asyncio.to_thread(self._post_json_sync, url, json_body, headers)
 
     async def get_status_and_json(
-        self, url: str, *, params: Mapping[str, str] | None = None, headers: Mapping[str, str] | None = None
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> tuple[int, Any]:
-        return await asyncio.to_thread(self._get_status_and_json_sync, url, params, headers)
+        return await asyncio.to_thread(
+            self._get_status_and_json_sync, url, params, headers
+        )
 
     async def download_to_file(
         self,
@@ -68,7 +85,9 @@ class HTTPClient:
         dest_path: Path,
         headers: Mapping[str, str] | None = None,
     ) -> bool:
-        return await asyncio.to_thread(self._download_to_file_sync, url, dest_path, headers)
+        return await asyncio.to_thread(
+            self._download_to_file_sync, url, dest_path, headers
+        )
 
     def _merged_headers(self, extra: Mapping[str, str] | None) -> dict[str, str]:
         merged: dict[str, str] = {}
@@ -97,10 +116,17 @@ class HTTPClient:
             return None
 
     def _get_status_and_json_sync(
-        self, url: str, params: Mapping[str, str] | None, headers: Mapping[str, str] | None
+        self,
+        url: str,
+        params: Mapping[str, str] | None,
+        headers: Mapping[str, str] | None,
     ) -> tuple[int, Any]:
         resp = requests.get(
-            url, params=params, headers=self._merged_headers(headers), timeout=self.timeout, allow_redirects=True
+            url,
+            params=params,
+            headers=self._merged_headers(headers),
+            timeout=self.timeout,
+            allow_redirects=True,
         )
         status = resp.status_code
         try:
@@ -110,10 +136,17 @@ class HTTPClient:
         return status, data
 
     def _get_json_sync(
-        self, url: str, params: Mapping[str, str] | None, headers: Mapping[str, str] | None
+        self,
+        url: str,
+        params: Mapping[str, str] | None,
+        headers: Mapping[str, str] | None,
     ) -> Any:
         resp = requests.get(
-            url, params=params, headers=self._merged_headers(headers), timeout=self.timeout, allow_redirects=True
+            url,
+            params=params,
+            headers=self._merged_headers(headers),
+            timeout=self.timeout,
+            allow_redirects=True,
         )
         if not resp.ok:
             raise HTTPStatusError(
@@ -126,10 +159,17 @@ class HTTPClient:
         return resp.json()
 
     def _get_text_sync(
-        self, url: str, params: Mapping[str, str] | None, headers: Mapping[str, str] | None
+        self,
+        url: str,
+        params: Mapping[str, str] | None,
+        headers: Mapping[str, str] | None,
     ) -> str:
         resp = requests.get(
-            url, params=params, headers=self._merged_headers(headers), timeout=self.timeout, allow_redirects=True
+            url,
+            params=params,
+            headers=self._merged_headers(headers),
+            timeout=self.timeout,
+            allow_redirects=True,
         )
         if not resp.ok:
             raise HTTPStatusError(

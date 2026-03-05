@@ -1,10 +1,10 @@
 """公共配置加载模块 - 环境变量解析和加载"""
+
 from __future__ import annotations
 
 import os
 from pathlib import Path
 from typing import Final
-
 
 _LOADED_ENV_FILES: set[Path] = set()
 
@@ -17,7 +17,9 @@ def _strip_quotes(value: str) -> str:
     return value
 
 
-def load_env_file(env_path: str | os.PathLike[str] = ".env", *, override: bool = False) -> None:
+def load_env_file(
+    env_path: str | os.PathLike[str] = ".env", *, override: bool = False
+) -> None:
     """
     Minimal .env loader (dotenv-compatible enough for this project).
     - Supports KEY=VALUE and KEY = "VALUE" (spaces around '=').

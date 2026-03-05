@@ -142,7 +142,11 @@ async def paper_search(request: PaperSearchRequest):
 
         platforms = [p.strip() for p in (request.platforms or []) if (p or "").strip()]
         if not platforms:
-            platforms = DEFAULT_PAPER_SEARCH_PLATFORMS[: int(settings.platforms_max)] if settings.platforms_max > 0 else DEFAULT_PAPER_SEARCH_PLATFORMS
+            platforms = (
+                DEFAULT_PAPER_SEARCH_PLATFORMS[: int(settings.platforms_max)]
+                if settings.platforms_max > 0
+                else DEFAULT_PAPER_SEARCH_PLATFORMS
+            )
 
         # Dedupe platforms (preserve order), so the max limit is applied to unique platforms.
         seen: set[str] = set()

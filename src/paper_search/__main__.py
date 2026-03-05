@@ -8,7 +8,9 @@ from .search import search_papers
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="PaperSearch quick runner (smoke test / CLI).")
+    parser = argparse.ArgumentParser(
+        description="PaperSearch quick runner (smoke test / CLI)."
+    )
     parser.add_argument("-q", "--query", required=True, help="Search query text.")
     parser.add_argument(
         "--platforms",

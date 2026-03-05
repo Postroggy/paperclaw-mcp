@@ -1,4 +1,5 @@
 """公共模块 - 被 paper_search 和 patent_search 共享"""
+
 from __future__ import annotations
 
 from .config_loader import load_env_file, env_bool, env_int, env_float, maybe_env_int

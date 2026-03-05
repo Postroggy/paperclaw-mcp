@@ -48,10 +48,16 @@ class Config:
 
     # ========== 专利搜索配置 ==========
     PATENTSEARCH_ENABLED = os.getenv("PATENTSEARCH_ENABLED", "True").lower() == "true"
-    PATENTSEARCH_PLATFORM_LIMITS = os.getenv("PATENTSEARCH_PLATFORM_LIMITS", "google_patents=20")
+    PATENTSEARCH_PLATFORM_LIMITS = os.getenv(
+        "PATENTSEARCH_PLATFORM_LIMITS", "google_patents=20"
+    )
     PATENTSEARCH_FINAL_LIMIT = int(os.getenv("PATENTSEARCH_FINAL_LIMIT", 10))
-    PATENTSEARCH_SUMMARY_ENABLED = os.getenv("PATENTSEARCH_SUMMARY_ENABLED", "True").lower() == "true"
-    PATENTSEARCH_RERANK_ENABLED = os.getenv("PATENTSEARCH_RERANK_ENABLED", "True").lower() == "true"
+    PATENTSEARCH_SUMMARY_ENABLED = (
+        os.getenv("PATENTSEARCH_SUMMARY_ENABLED", "True").lower() == "true"
+    )
+    PATENTSEARCH_RERANK_ENABLED = (
+        os.getenv("PATENTSEARCH_RERANK_ENABLED", "True").lower() == "true"
+    )
 
     # 验证必要配置
     @classmethod

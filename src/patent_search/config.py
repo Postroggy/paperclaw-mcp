@@ -1,4 +1,5 @@
 """专利搜索配置模块"""
+
 from __future__ import annotations
 
 import os
@@ -9,7 +10,6 @@ from pathlib import Path
 from src.common.config_loader import load_env_file, env_bool, env_int, env_float
 from src.common.utils import norm_platform
 
-
 # 加载环境变量
 load_env_file()
 
@@ -17,6 +17,7 @@ load_env_file()
 @dataclass(frozen=True)
 class Settings:
     """Patent Search 配置"""
+
     # 平台限制
     per_platform: int = 20
     final_limit: int = 10
@@ -88,10 +89,14 @@ class Settings:
         final_limit = env_int("PATENTSEARCH_FINAL_LIMIT", 10)
 
         llm_max_concurrency = env_int("PATENTSEARCH_LLM_MAX_CONCURRENCY", 1)
-        summary_max_concurrency = env_int("PATENTSEARCH_SUMMARY_MAX_CONCURRENCY", llm_max_concurrency)
+        summary_max_concurrency = env_int(
+            "PATENTSEARCH_SUMMARY_MAX_CONCURRENCY", llm_max_concurrency
+        )
         summary_batch_size = env_int("PATENTSEARCH_SUMMARY_BATCH_SIZE", 1)
         summary_max_patents = env_int("PATENTSEARCH_SUMMARY_MAX_PATENTS", final_limit)
-        summary_abstract_max_chars = env_int("PATENTSEARCH_SUMMARY_ABSTRACT_MAX_CHARS", 3000)
+        summary_abstract_max_chars = env_int(
+            "PATENTSEARCH_SUMMARY_ABSTRACT_MAX_CHARS", 3000
+        )
         rerank_timeout_s = env_float("PATENTSEARCH_RERANK_TIMEOUT_S", 30.0)
         rerank_max_retries = env_int("PATENTSEARCH_RERANK_MAX_RETRIES", 1)
         rerank_max_doc_chars = env_int("PATENTSEARCH_RERANK_MAX_DOC_CHARS", 2000)

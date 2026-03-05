@@ -1,4 +1,5 @@
 """专利搜索核心逻辑"""
+
 from __future__ import annotations
 
 import asyncio
@@ -48,6 +49,7 @@ async def _search_all_platforms(
     settings: Settings,
 ) -> list[Patent]:
     """并发搜索所有平台"""
+
     async def search_one(platform_name: str) -> list[Patent]:
         searcher = resolve_platform(platform_name)
         if not searcher:
@@ -83,7 +85,7 @@ async def _rerank_patents(
     for p in patents:
         text = f"{p.title}\n{p.abstract}"
         if len(text) > settings.rerank_max_doc_chars:
-            text = text[:settings.rerank_max_doc_chars]
+            text = text[: settings.rerank_max_doc_chars]
         docs.append(text)
 
     try:
@@ -92,7 +94,9 @@ async def _rerank_patents(
             api_key=settings.llm_api_key,
             model=settings.rerank_model,
         )
-        scores = await rerank(llm_config, query=query, docs=docs, timeout_s=settings.rerank_timeout_s)
+        scores = await rerank(
+            llm_config, query=query, docs=docs, timeout_s=settings.rerank_timeout_s
+        )
 
         # 按分数排序
         scored = list(zip(patents, scores))
@@ -134,7 +138,7 @@ async def _generate_summaries(
         if settings.summary_enabled and settings.summary_model:
             text = f"标题：{patent.title}\n摘要：{patent.abstract}"
             if len(text) > settings.summary_abstract_max_chars:
-                text = text[:settings.summary_abstract_max_chars]
+                text = text[: settings.summary_abstract_max_chars]
 
             prompt = (
                 "请用中文总结该专利的核心技术创新点、保护范围和可能的竞争对手。"

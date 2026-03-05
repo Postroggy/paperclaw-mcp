@@ -5,7 +5,6 @@ from ..http_client import HTTPClient
 from ..models import Paper
 from ..utils import normalize_doi, normalize_whitespace
 
-
 INFOXMED_API_URL = "https://api.infox-med.com/search/home/keywords"
 INFOXMED_WEB_ORIGIN = "https://www.infox-med.com"
 INFOXMED_USER_AGENT = (
@@ -82,4 +81,3 @@ async def search_infoxmed(
         )
         papers.append(p)
     return papers
-

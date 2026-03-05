@@ -1,15 +1,16 @@
 """公共去重模块 - 通用的去重和合并逻辑"""
+
 from __future__ import annotations
 
 from typing import Protocol, TypeVar, Iterable, Callable
 from .utils import normalize_whitespace
-
 
 T = TypeVar("T")
 
 
 class UniqueKeyable(Protocol):
     """支持唯一键的对象协议"""
+
     title: str
     abstract: str
     url: str
@@ -17,6 +18,7 @@ class UniqueKeyable(Protocol):
 
 class PaperKeyable(UniqueKeyable, Protocol):
     """论文对象协议"""
+
     doi: str
     authors: str
     oa_paper_url: str = ""
@@ -24,6 +26,7 @@ class PaperKeyable(UniqueKeyable, Protocol):
 
 class PatentKeyable(UniqueKeyable, Protocol):
     """专利对象协议"""
+
     patent_number: str
     application_number: str
     assignee: str = ""
