@@ -31,6 +31,10 @@ class Config:
     SELF_FIRECRAWL_SERVER = os.getenv("SELF_FIRECRAWL_SERVER", "")
     SELF_FIRECRAWL_TIMEOUT = int(os.getenv("SELF_FIRECRAWL_TIMEOUT", 5))
 
+    # FireCrawl加载优先级（逗号分隔，可选值: SELF, CLOUD）
+    # 例如: "SELF,CLOUD" 或 "CLOUD,SELF"
+    FIRECRAWL_PRIORITY = os.getenv("FIRECRAWL_PRIORITY", "SELF,CLOUD")
+
     # 服务器配置
     HOST = os.getenv("HOST", "0.0.0.0")
     PORT = int(os.getenv("PORT", "8000"))

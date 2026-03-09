@@ -418,29 +418,45 @@ async def firecrawl_scrape_util(
     # ========== 构建配置列表 ==========
     firecrawl_configs: list[FireCrawlConfig] = []
 
-    # 1. 本地部署服务器
-    if Config.SELF_FIRECRAWL_SERVER:
-        local_keys = list(filter(None, Config.SELF_FIRECRAWL_API_KEY.split(",")))
-        if local_keys:
-            firecrawl_configs.append(
-                FireCrawlConfig(
-                    api_keys=local_keys,
-                    api_url=Config.SELF_FIRECRAWL_SERVER,
-                    timeout=Config.SELF_FIRECRAWL_TIMEOUT,
-                )
-            )
+    # 解析优先级配置
+    priority_order = [
+        p.strip().upper()
+        for p in Config.FIRECRAWL_PRIORITY.split(",")
+        if p.strip().upper() in {"SELF", "CLOUD"}
+    ]
 
-    # 2. 云端 API
-    if FIRECRAWL_API_KEYS and Config.FIRECRAWL_SERVER:
-        api_keys = list(filter(None, FIRECRAWL_API_KEYS))
-        if api_keys:
-            firecrawl_configs.append(
-                FireCrawlConfig(
-                    api_keys=api_keys,
-                    api_url=Config.FIRECRAWL_SERVER,
-                    timeout=Config.FIRECRAWL_TIMEOUT,
+    # 默认优先级（如果配置为空或无效）
+    if not priority_order:
+        priority_order = ["SELF", "CLOUD"]
+
+    # 按优先级顺序添加配置
+    for priority in priority_order:
+        if priority == "SELF":
+            # 本地部署服务器
+            if Config.SELF_FIRECRAWL_SERVER:
+                local_keys = list(
+                    filter(None, Config.SELF_FIRECRAWL_API_KEY.split(","))
                 )
-            )
+                if local_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=local_keys,
+                            api_url=Config.SELF_FIRECRAWL_SERVER,
+                            timeout=Config.SELF_FIRECRAWL_TIMEOUT,
+                        )
+                    )
+        elif priority == "CLOUD":
+            # 云端 API
+            if FIRECRAWL_API_KEYS and Config.FIRECRAWL_SERVER:
+                api_keys = list(filter(None, FIRECRAWL_API_KEYS))
+                if api_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=api_keys,
+                            api_url=Config.FIRECRAWL_SERVER,
+                            timeout=Config.FIRECRAWL_TIMEOUT,
+                        )
+                    )
 
     if not firecrawl_configs:
         raise Exception("No Firecrawl server configured")
