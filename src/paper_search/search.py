@@ -1,27 +1,32 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
 import json
 import math
 import re
 import time
+from dataclasses import replace
 from typing import Iterable
 
-from .config import DEFAULT_USER_AGENT, Settings, load_env_file
+from src.common import load_env_file
+from src.common.utils import norm_platform
+
+from .config import DEFAULT_USER_AGENT, Settings
 from .debug import debug
 from .http_client import HTTPClient
-from .llm import LLMConfig, embeddings, rerank, generate_agent_remark, generate_agent_remarks_batch
+from .llm import (
+    LLMConfig,
+    embeddings,
+    generate_agent_remark,
+    generate_agent_remarks_batch,
+    rerank,
+)
 from .models import Paper
 from .platforms import resolve_platform
 from .platforms.core import core_find_oa_url
 from .platforms.crossref import guess_doi_from_crossref
 from .platforms.unpaywall import unpaywall_find_pdf_url
-from .utils import (
-    normalize_doi,
-    normalize_whitespace,
-    title_fingerprint,
-)
+from .utils import normalize_doi, normalize_whitespace, title_fingerprint
 
 try:
     from src.logger import logger  # type: ignore
@@ -29,8 +34,7 @@ except Exception:  # pragma: no cover
     logger = None  # type: ignore
 
 
-def _norm_platform_name(name: str) -> str:
-    return "".join(ch for ch in (name or "").casefold() if ch.isalnum())
+# _norm_platform_name 已移至 src.common.utils.norm_platform
 
 
 def _looks_like_snippet(text: str) -> bool:
@@ -59,11 +63,11 @@ def _extract_doi_from_text(text: str) -> str:
 
 def _merge_into(primary: Paper, incoming: Paper) -> None:
     if incoming.abstract:
-        if (
-            not primary.abstract
-            or (
-                len(incoming.abstract) > len(primary.abstract)
-                and (primary.source_platform == "GoogleScholar" or _looks_like_snippet(primary.abstract))
+        if not primary.abstract or (
+            len(incoming.abstract) > len(primary.abstract)
+            and (
+                primary.source_platform == "GoogleScholar"
+                or _looks_like_snippet(primary.abstract)
             )
         ):
             primary.abstract = incoming.abstract
@@ -123,7 +127,7 @@ async def _run_searchers(
     selected: list[tuple[str, callable]] = []
     seen: set[str] = set()
     for name in platforms:
-        key = _norm_platform_name(name)
+        key = norm_platform(name)
         if not key or key in seen:
             continue
         fn = resolve_platform(name)
@@ -131,24 +135,37 @@ async def _run_searchers(
             selected.append((name, fn))
             seen.add(key)
 
-    async def _timed(platform_name: str, fn) -> tuple[str, list[Paper] | Exception, float]:
+    async def _timed(
+        platform_name: str, fn
+    ) -> tuple[str, list[Paper] | Exception, float]:
         t0 = time.perf_counter()
         try:
-            out = await fn(client, query=query, limit=settings.limit_for_platform(platform_name), settings=settings)
+            out = await fn(
+                client,
+                query=query,
+                limit=settings.limit_for_platform(platform_name),
+                settings=settings,
+            )
             return platform_name, out, time.perf_counter() - t0
         except Exception as e:
             return platform_name, e, time.perf_counter() - t0
 
-    tasks = [asyncio.create_task(_timed(platform_name, fn)) for platform_name, fn in selected]
+    tasks = [
+        asyncio.create_task(_timed(platform_name, fn)) for platform_name, fn in selected
+    ]
     timed_results = await asyncio.gather(*tasks)
 
     merged: list[Paper] = []
     for platform_name, result, elapsed_s in timed_results:
         if logger is not None:
-            logger.info(f"[paper_search] platform={platform_name} search_time_s={elapsed_s:.3f}")
+            logger.info(
+                f"[paper_search] platform={platform_name} search_time_s={elapsed_s:.3f}"
+            )
         if isinstance(result, Exception):
             if logger is not None:
-                logger.warning(f"[paper_search] platform={platform_name} search failed: {result}")
+                logger.warning(
+                    f"[paper_search] platform={platform_name} search failed: {result}"
+                )
             debug(f"platform={platform_name} search failed: {result}")
             continue
         debug(f"platform={platform_name} results={len(result)}")
@@ -275,7 +292,9 @@ async def _embedding_rank(
         for i in range(len(papers)):
             title_sim = _cosine_similarity(q_vec, title_vecs[i])
             ap = abstract_pos[i]
-            abstract_sim = _cosine_similarity(q_vec, abstract_vecs[ap]) if ap is not None else 0.0
+            abstract_sim = (
+                _cosine_similarity(q_vec, abstract_vecs[ap]) if ap is not None else 0.0
+            )
 
             # Avoid punishing longer abstracts; only let abstract help when it matches.
             abstract_sim = max(abstract_sim, 0.0)
@@ -286,7 +305,9 @@ async def _embedding_rank(
 
         scored.sort(key=lambda x: (-x[1], x[0]))
         ranked = [papers[i] for i, _ in scored[:k]]
-        debug(f"embedding_rank_applied model={settings.embed_model} picked={len(ranked)}/{k}")
+        debug(
+            f"embedding_rank_applied model={settings.embed_model} picked={len(ranked)}/{k}"
+        )
         return ranked, True
     except Exception as e:
         debug(f"embedding_rank_failed; fallback to simple rank. error={e}")
@@ -318,14 +339,26 @@ async def _rerank_rank(
     settings: Settings,
 ) -> tuple[list[Paper], bool, dict[str, int]]:
     if not papers:
-        return [], False, {"docs": 0, "docs_with_abstract": 0, "total_chars": 0, "max_doc_chars": 0}
+        return (
+            [],
+            False,
+            {"docs": 0, "docs_with_abstract": 0, "total_chars": 0, "max_doc_chars": 0},
+        )
 
     q = normalize_whitespace(query)
     k = min(max(int(limit), 1), len(papers))
     if not q:
-        return papers[:k], False, {"docs": 0, "docs_with_abstract": 0, "total_chars": 0, "max_doc_chars": 0}
+        return (
+            papers[:k],
+            False,
+            {"docs": 0, "docs_with_abstract": 0, "total_chars": 0, "max_doc_chars": 0},
+        )
     if not (settings.llm_base_url and settings.rerank_model):
-        return _simple_rank(q, papers, k), False, {"docs": 0, "docs_with_abstract": 0, "total_chars": 0, "max_doc_chars": 0}
+        return (
+            _simple_rank(q, papers, k),
+            False,
+            {"docs": 0, "docs_with_abstract": 0, "total_chars": 0, "max_doc_chars": 0},
+        )
 
     cfg = LLMConfig(
         base_url=settings.llm_base_url,
@@ -460,7 +493,9 @@ async def _fill_oa_paper_urls(
                 await _add_stat("unpaywall_attempts", 1)
                 t0 = time.perf_counter()
                 try:
-                    oa = await unpaywall_find_pdf_url(client, doi=p.doi, email=settings.unpaywall_email)
+                    oa = await unpaywall_find_pdf_url(
+                        client, doi=p.doi, email=settings.unpaywall_email
+                    )
                 except Exception as e:
                     oa = None
                     await _add_stat("unpaywall_errors", 1)
@@ -477,11 +512,15 @@ async def _fill_oa_paper_urls(
             await _add_stat("core_attempts", 1)
             t0 = time.perf_counter()
             try:
-                oa = await core_find_oa_url(client, doi=p.doi, title=p.title, api_key=settings.core_api_key)
+                oa = await core_find_oa_url(
+                    client, doi=p.doi, title=p.title, api_key=settings.core_api_key
+                )
             except Exception as e:
                 oa = None
                 await _add_stat("core_errors", 1)
-                debug(f"core failed doi={p.doi} title={normalize_whitespace(p.title)[:80]} error={e}")
+                debug(
+                    f"core failed doi={p.doi} title={normalize_whitespace(p.title)[:80]} error={e}"
+                )
             dt = time.perf_counter() - t0
             await _add_stat("core_time_s_total", float(dt))
             await _max_stat("core_time_s_max", float(dt))
@@ -583,7 +622,10 @@ async def _fill_agent_remarks(
         if missing:
             await asyncio.gather(*(fill_single(p) for p in missing))
 
-    batches = [to_summarize[i : i + batch_size] for i in range(0, len(to_summarize), batch_size)]
+    batches = [
+        to_summarize[i : i + batch_size]
+        for i in range(0, len(to_summarize), batch_size)
+    ]
     await asyncio.gather(*(handle_batch(b) for b in batches))
 
 
@@ -611,11 +653,15 @@ async def search_papers(
 
     q_norm = normalize_whitespace(query)
     if settings.query_max_chars > 0 and len(q_norm) > int(settings.query_max_chars):
-        raise ValueError(f"q too long: {len(q_norm)} > max {int(settings.query_max_chars)} chars")
+        raise ValueError(
+            f"q too long: {len(q_norm)} > max {int(settings.query_max_chars)} chars"
+        )
 
     platforms = [p.strip() for p in (platforms or []) if (p or "").strip()]
-    unique_platforms = {_norm_platform_name(p) for p in platforms if _norm_platform_name(p)}
-    if settings.platforms_max > 0 and len(unique_platforms) > int(settings.platforms_max):
+    unique_platforms = {norm_platform(p) for p in platforms if norm_platform(p)}
+    if settings.platforms_max > 0 and len(unique_platforms) > int(
+        settings.platforms_max
+    ):
         raise ValueError(
             f"too many platforms: {len(unique_platforms)} > max {int(settings.platforms_max)}"
         )
@@ -637,19 +683,29 @@ async def search_papers(
         )
 
     t0 = time.perf_counter()
-    raw = await _run_searchers(client, query=query, platforms=platforms, settings=settings)
+    raw = await _run_searchers(
+        client, query=query, platforms=platforms, settings=settings
+    )
     if logger is not None:
-        logger.info(f"[paper_search] searchers_time_s={time.perf_counter() - t0:.3f} raw={len(raw)}")
+        logger.info(
+            f"[paper_search] searchers_time_s={time.perf_counter() - t0:.3f} raw={len(raw)}"
+        )
 
     t0 = time.perf_counter()
     merged = _dedupe_keep_first(raw)
     if logger is not None:
-        logger.info(f"[paper_search] dedupe_time_s={time.perf_counter() - t0:.3f} merged={len(merged)}")
+        logger.info(
+            f"[paper_search] dedupe_time_s={time.perf_counter() - t0:.3f} merged={len(merged)}"
+        )
     debug(f"merged_after_dedupe={len(merged)}")
 
     t0 = time.perf_counter()
     ranked, rerank_used, rerank_stats = await _rerank_rank(
-        rerank_client, query=query, papers=merged, limit=settings.final_limit, settings=settings
+        rerank_client,
+        query=query,
+        papers=merged,
+        limit=settings.final_limit,
+        settings=settings,
     )
     if logger is not None:
         logger.info(
@@ -662,7 +718,7 @@ async def search_papers(
             int(rerank_stats.get("max_doc_chars", 0)),
             int(rerank_stats.get("total_chars", 0)),
         )
-    final = ranked[:settings.final_limit]
+    final = ranked[: settings.final_limit]
 
     # Best-effort DOI enrichment for items without DOI (improves metadata completeness).
     t0 = time.perf_counter()
@@ -732,5 +788,7 @@ async def search_papers(
         logger.info(f"[paper_search] remarks_time_s={time.perf_counter() - t0:.3f}")
 
     if logger is not None:
-        logger.info(f"[paper_search] total_time_s={time.perf_counter() - t_total0:.3f} final={len(final)}")
+        logger.info(
+            f"[paper_search] total_time_s={time.perf_counter() - t_total0:.3f} final={len(final)}"
+        )
     return json.dumps([p.to_dict() for p in final], ensure_ascii=False, indent=2)

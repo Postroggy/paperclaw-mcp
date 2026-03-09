@@ -10,7 +10,6 @@ from ..http_client import HTTPClient
 from ..models import Paper
 from ..utils import normalize_doi, normalize_whitespace
 
-
 _DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+\b", re.IGNORECASE)
 
 
@@ -50,7 +49,9 @@ def _authors_from_publication_info(publication_info: Any) -> str:
     if not summary:
         return ""
     first = summary.split(" - ", 1)[0].replace("…", "").strip()
-    parts = [normalize_whitespace(p) for p in first.split(",") if normalize_whitespace(p)]
+    parts = [
+        normalize_whitespace(p) for p in first.split(",") if normalize_whitespace(p)
+    ]
     return "; ".join(parts)
 
 
@@ -63,7 +64,9 @@ def _oa_pdf_url(item: dict[str, Any]) -> str:
             link = normalize_whitespace(resource.get("link") or "")
             if not link:
                 continue
-            file_format = normalize_whitespace(resource.get("file_format") or "").casefold()
+            file_format = normalize_whitespace(
+                resource.get("file_format") or ""
+            ).casefold()
             if file_format == "pdf" or link.casefold().endswith(".pdf"):
                 return link
 
@@ -129,4 +132,3 @@ async def search_google_scholar(
 
         papers.append(p)
     return papers
-

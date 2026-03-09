@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from ..utils import normalize_doi, normalize_whitespace
 from ..http_client import HTTPClient
+from ..utils import normalize_doi, normalize_whitespace
 
 
 async def unpaywall_find_pdf_url(

@@ -95,7 +95,9 @@ async def guess_doi_from_crossref(
         if author_hint:
             cand_authors = item.get("author") or []
             cand_str = " ".join(
-                normalize_whitespace(f"{(a.get('given') or '').strip()} {(a.get('family') or '').strip()}")
+                normalize_whitespace(
+                    f"{(a.get('given') or '').strip()} {(a.get('family') or '').strip()}"
+                )
                 for a in cand_authors[:3]
             )
             if author_hint and author_hint in cand_str:

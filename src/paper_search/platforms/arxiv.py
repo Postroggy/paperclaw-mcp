@@ -7,8 +7,10 @@ from ..http_client import HTTPClient
 from ..models import Paper
 from ..utils import normalize_doi, normalize_whitespace, safe_xml_fromstring
 
-
-ATOM_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
+ATOM_NS = {
+    "atom": "http://www.w3.org/2005/Atom",
+    "arxiv": "http://arxiv.org/schemas/atom",
+}
 
 ARXIV_QUERY_ENDPOINTS = (
     "https://export.arxiv.org/api/query?",
@@ -48,16 +50,24 @@ async def search_arxiv(
 
     papers: list[Paper] = []
     for entry in root.findall("atom:entry", ATOM_NS)[:limit]:
-        title = normalize_whitespace((entry.findtext("atom:title", default="", namespaces=ATOM_NS) or ""))
+        title = normalize_whitespace(
+            (entry.findtext("atom:title", default="", namespaces=ATOM_NS) or "")
+        )
         abstract = normalize_whitespace(
             (entry.findtext("atom:summary", default="", namespaces=ATOM_NS) or "")
         )
-        abs_url = normalize_whitespace((entry.findtext("atom:id", default="", namespaces=ATOM_NS) or ""))
-        doi = normalize_doi((entry.findtext("arxiv:doi", default="", namespaces=ATOM_NS) or ""))
+        abs_url = normalize_whitespace(
+            (entry.findtext("atom:id", default="", namespaces=ATOM_NS) or "")
+        )
+        doi = normalize_doi(
+            (entry.findtext("arxiv:doi", default="", namespaces=ATOM_NS) or "")
+        )
 
         author_names: list[str] = []
         for author in entry.findall("atom:author", ATOM_NS):
-            name = normalize_whitespace((author.findtext("atom:name", default="", namespaces=ATOM_NS) or ""))
+            name = normalize_whitespace(
+                (author.findtext("atom:name", default="", namespaces=ATOM_NS) or "")
+            )
             if name:
                 author_names.append(name)
         authors = "; ".join(author_names)

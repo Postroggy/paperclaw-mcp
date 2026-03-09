@@ -2,12 +2,18 @@ import json
 
 from fastapi import APIRouter, HTTPException
 
-from src.paper_search import search_papers as paper_search_search_papers
-from src.paper_search.config import Settings, load_env_file
-
+from src.common import load_env_file
 from src.config import Config
 from src.logger import logger
-from src.model import FireCrawlRequest, PaperSearchRequest, SerpAPISearchRequest
+from src.model import (
+    FireCrawlRequest,
+    PaperSearchRequest,
+    PatentSearchRequest,
+    SerpAPISearchRequest,
+)
+from src.paper_search import search_papers as paper_search_search_papers
+from src.paper_search.config import Settings
+from src.patent_search import search_patents
 from src.util import firecrawl_scrape_util, realtime_search, stable_search
 
 router = APIRouter(prefix="/api")
@@ -135,7 +141,11 @@ async def paper_search(request: PaperSearchRequest):
 
         platforms = [p.strip() for p in (request.platforms or []) if (p or "").strip()]
         if not platforms:
-            platforms = DEFAULT_PAPER_SEARCH_PLATFORMS[: int(settings.platforms_max)] if settings.platforms_max > 0 else DEFAULT_PAPER_SEARCH_PLATFORMS
+            platforms = (
+                DEFAULT_PAPER_SEARCH_PLATFORMS[: int(settings.platforms_max)]
+                if settings.platforms_max > 0
+                else DEFAULT_PAPER_SEARCH_PLATFORMS
+            )
 
         # Dedupe platforms (preserve order), so the max limit is applied to unique platforms.
         seen: set[str] = set()
@@ -174,3 +184,53 @@ async def paper_search(request: PaperSearchRequest):
     except Exception as e:
         logger.error(f"PaperSearch 搜索失败: {e}")
         raise HTTPException(status_code=500, detail=f"PaperSearch 搜索失败: {e}")
+
+
+@router.post(
+    "/patent_search",
+    operation_id="patent_search",
+    summary="专利搜索（多平台）",
+    description="""
+    专利搜索（多平台聚合）
+
+    Args:
+        {
+            "query": "Angiopep-2 LRP1",
+            "platforms": ["google_patents"],
+            "limit": 10,
+            "enable_rerank": true,
+            "enable_summary": true
+        }
+
+    Returns:
+        专利列表，同 paper_search 格式
+    """,
+)
+async def patent_search(request: PatentSearchRequest):
+    """专利搜索 API"""
+    try:
+        if not Config.PATENTSEARCH_ENABLED:
+            raise HTTPException(status_code=503, detail="专利搜索功能未启用")
+
+        logger.info(
+            "向 PatentSearch 发送请求: query_len={} platforms={} limit={} rerank={} summary={}",
+            len(request.query),
+            request.platforms,
+            request.limit,
+            request.enable_rerank,
+            request.enable_summary,
+        )
+
+        results = await search_patents(
+            query=request.query,
+            platforms=request.platforms,
+            limit=request.limit,
+            enable_rerank=request.enable_rerank,
+            enable_summary=request.enable_summary,
+        )
+        return results
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("专利搜索失败")
+        raise HTTPException(status_code=500, detail=f"专利搜索失败: {e}")

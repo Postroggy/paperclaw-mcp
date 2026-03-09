@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-import json
-import re
 import asyncio
+import json
 import random
+import re
 from dataclasses import dataclass
 from typing import Any
 
+from .debug import debug
+from .http_client import HTTPClient, HTTPStatusError
 from .models import Paper
 from .utils import normalize_whitespace
-from .http_client import HTTPClient
-from .debug import debug
-from .http_client import HTTPStatusError
 
 
 @dataclass(frozen=True)
@@ -69,7 +68,11 @@ async def chat_completion(
 ) -> str:
     url = _endpoint(cfg.base_url, "/chat/completions")
     headers = {"Authorization": f"Bearer {cfg.api_key}"} if cfg.api_key else {}
-    payload: dict[str, Any] = {"model": model, "messages": messages, "temperature": temperature}
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+    }
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
 
@@ -79,14 +82,18 @@ async def chat_completion(
         attempt += 1
         try:
             data = await client.post_json(url, json_body=payload, headers=headers)
-            return (data.get("choices") or [{}])[0].get("message", {}).get("content", "") or ""
+            return (data.get("choices") or [{}])[0].get("message", {}).get(
+                "content", ""
+            ) or ""
         except HTTPStatusError as e:
             retryable = e.status_code in {429, 500, 502, 503, 504}
             if retryable and attempt <= max(cfg.max_retries, 0):
                 wait = e.retry_after if e.retry_after is not None else delay
                 wait = min(max(wait, 0.0), cfg.retry_max_delay)
                 wait *= random.uniform(0.8, 1.2)  # jitter
-                debug(f"LLM HTTP {e.status_code}; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries}).")
+                debug(
+                    f"LLM HTTP {e.status_code}; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries})."
+                )
                 await asyncio.sleep(wait)
                 delay = min(max(delay * 2, 0.5), cfg.retry_max_delay)
                 continue
@@ -95,7 +102,9 @@ async def chat_completion(
             if attempt <= max(cfg.max_retries, 0):
                 wait = min(max(delay, 0.0), cfg.retry_max_delay)
                 wait *= random.uniform(0.8, 1.2)
-                debug(f"LLM request error; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries}). error={e}")
+                debug(
+                    f"LLM request error; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries}). error={e}"
+                )
                 await asyncio.sleep(wait)
                 delay = min(max(delay * 2, 0.5), cfg.retry_max_delay)
                 continue
@@ -135,7 +144,9 @@ async def embeddings(
                 data = await client.post_json(url, json_body=payload, headers=headers)
                 items = data.get("data")
                 if not isinstance(items, list):
-                    raise RuntimeError(f"embeddings response missing data list: {type(items)}")
+                    raise RuntimeError(
+                        f"embeddings response missing data list: {type(items)}"
+                    )
                 items_sorted = sorted(
                     (it for it in items if isinstance(it, dict)),
                     key=lambda x: x.get("index", 0),
@@ -174,7 +185,9 @@ async def embeddings(
                 raise
 
     if len(all_vecs) != len(texts):
-        raise RuntimeError(f"embeddings length mismatch: got {len(all_vecs)} want {len(texts)}")
+        raise RuntimeError(
+            f"embeddings length mismatch: got {len(all_vecs)} want {len(texts)}"
+        )
     return all_vecs
 
 
@@ -215,7 +228,11 @@ async def rerank(
             if results is None:
                 results = data.get("data")
             if isinstance(results, dict):
-                results = results.get("results") or results.get("data") or results.get("items")
+                results = (
+                    results.get("results")
+                    or results.get("data")
+                    or results.get("items")
+                )
             if not isinstance(results, list):
                 raise RuntimeError(f"unexpected rerank response: {type(results)}")
 
@@ -239,7 +256,9 @@ async def rerank(
                 wait = e.retry_after if e.retry_after is not None else delay
                 wait = min(max(wait, 0.0), cfg.retry_max_delay)
                 wait *= random.uniform(0.8, 1.2)  # jitter
-                debug(f"Rerank HTTP {e.status_code}; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries}).")
+                debug(
+                    f"Rerank HTTP {e.status_code}; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries})."
+                )
                 await asyncio.sleep(wait)
                 delay = min(max(delay * 2, 0.5), cfg.retry_max_delay)
                 continue
@@ -248,7 +267,9 @@ async def rerank(
             if attempt <= max(cfg.max_retries, 0):
                 wait = min(max(delay, 0.0), cfg.retry_max_delay)
                 wait *= random.uniform(0.8, 1.2)
-                debug(f"Rerank request error; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries}). error={e}")
+                debug(
+                    f"Rerank request error; retry in {wait:.2f}s (attempt {attempt}/{cfg.max_retries}). error={e}"
+                )
                 await asyncio.sleep(wait)
                 delay = min(max(delay * 2, 0.5), cfg.retry_max_delay)
                 continue
@@ -319,7 +340,9 @@ async def rank_papers(
             if len(picked) >= limit:
                 break
         if not picked:
-            debug("LLM rank did not select any valid indices; fallback to default order.")
+            debug(
+                "LLM rank did not select any valid indices; fallback to default order."
+            )
             return papers[:limit], False
 
         # Fill remaining slots with original order to ensure stable length.
@@ -339,7 +362,9 @@ async def rank_papers(
 def _summary_prompt(paper: Paper, *, max_abstract_chars: int) -> list[dict[str, str]]:
     payload = {
         "title": normalize_whitespace(paper.title),
-        "abstract": normalize_whitespace(paper.abstract)[: max(int(max_abstract_chars), 0)],
+        "abstract": normalize_whitespace(paper.abstract)[
+            : max(int(max_abstract_chars), 0)
+        ],
         "output": (
             "请仅根据给定论文的标题与摘要，用中文写一段客观摘要（3-6 句）。"
             "只输出摘要正文，不要提及查询/主题/相关性/搜索意图，不要添加“摘要：”等前缀，不要使用 Markdown。"
@@ -358,14 +383,18 @@ def _summary_prompt(paper: Paper, *, max_abstract_chars: int) -> list[dict[str, 
     ]
 
 
-def _batch_summary_prompt(papers: list[Paper], *, max_abstract_chars: int) -> list[dict[str, str]]:
+def _batch_summary_prompt(
+    papers: list[Paper], *, max_abstract_chars: int
+) -> list[dict[str, str]]:
     items: list[dict[str, Any]] = []
     for idx, p in enumerate(papers):
         items.append(
             {
                 "i": idx,
                 "title": normalize_whitespace(p.title),
-                "abstract": normalize_whitespace(p.abstract)[: max(int(max_abstract_chars), 0)],
+                "abstract": normalize_whitespace(p.abstract)[
+                    : max(int(max_abstract_chars), 0)
+                ],
                 "doi": normalize_whitespace(p.doi),
                 "url": normalize_whitespace(p.url),
             }
@@ -414,7 +443,9 @@ async def generate_agent_remark(
         )
         return normalize_whitespace(content)
     except Exception as e:
-        debug(f"LLM summary failed; title={normalize_whitespace(paper.title)[:80]} error={e}")
+        debug(
+            f"LLM summary failed; title={normalize_whitespace(paper.title)[:80]} error={e}"
+        )
         return ""
 
 
@@ -437,13 +468,17 @@ async def generate_agent_remarks_batch(
             client,
             cfg=cfg,
             model=model,
-            messages=_batch_summary_prompt(papers, max_abstract_chars=max_abstract_chars),
+            messages=_batch_summary_prompt(
+                papers, max_abstract_chars=max_abstract_chars
+            ),
             temperature=0.3,
             max_tokens=min(512 * len(papers), 4096),
         )
         parsed = _parse_json_array(content)
         if not parsed:
-            debug("LLM batch summary returned empty/invalid JSON; fallback to per-paper.")
+            debug(
+                "LLM batch summary returned empty/invalid JSON; fallback to per-paper."
+            )
             return None
 
         mapping: dict[int, str] = {}
@@ -454,7 +489,12 @@ async def generate_agent_remarks_batch(
             if not isinstance(item, dict):
                 continue
             i = item.get("i")
-            remark = item.get("agent_remark") or item.get("remark") or item.get("summary") or ""
+            remark = (
+                item.get("agent_remark")
+                or item.get("remark")
+                or item.get("summary")
+                or ""
+            )
             if isinstance(i, int) and isinstance(remark, str):
                 mapping[i] = normalize_whitespace(remark)
 

@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 # 加载.env文件
 load_dotenv()
 
-from loguru import logger
+from loguru import logger  # noqa: E402
 
 
 class Config:
@@ -31,6 +31,10 @@ class Config:
     SELF_FIRECRAWL_SERVER = os.getenv("SELF_FIRECRAWL_SERVER", "")
     SELF_FIRECRAWL_TIMEOUT = int(os.getenv("SELF_FIRECRAWL_TIMEOUT", 5))
 
+    # FireCrawl加载优先级（逗号分隔，可选值: SELF, CLOUD）
+    # 例如: "SELF,CLOUD" 或 "CLOUD,SELF"
+    FIRECRAWL_PRIORITY = os.getenv("FIRECRAWL_PRIORITY", "SELF,CLOUD")
+
     # 服务器配置
     HOST = os.getenv("HOST", "0.0.0.0")
     PORT = int(os.getenv("PORT", "8000"))
@@ -45,6 +49,19 @@ class Config:
     STABLE_CACHE_TTL = int(os.getenv("STABLE_CACHE_TTL", 1))
     REALTIME_CACHE_MAXSIZE = int(os.getenv("REALTIME_CACHE_MAXSIZE", 1))
     REALTIME_CACHE_TTL = int(os.getenv("REALTIME_CACHE_TTL", 1))
+
+    # ========== 专利搜索配置 ==========
+    PATENTSEARCH_ENABLED = os.getenv("PATENTSEARCH_ENABLED", "True").lower() == "true"
+    PATENTSEARCH_PLATFORM_LIMITS = os.getenv(
+        "PATENTSEARCH_PLATFORM_LIMITS", "google_patents=20"
+    )
+    PATENTSEARCH_FINAL_LIMIT = int(os.getenv("PATENTSEARCH_FINAL_LIMIT", 10))
+    PATENTSEARCH_SUMMARY_ENABLED = (
+        os.getenv("PATENTSEARCH_SUMMARY_ENABLED", "True").lower() == "true"
+    )
+    PATENTSEARCH_RERANK_ENABLED = (
+        os.getenv("PATENTSEARCH_RERANK_ENABLED", "True").lower() == "true"
+    )
 
     # 验证必要配置
     @classmethod

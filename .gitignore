@@ -13,3 +13,6 @@ wheels/
 
 # Logs and databases
 Logs/
+
+# Claude local settings
+.claude/settings.local.json
