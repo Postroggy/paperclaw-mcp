@@ -230,7 +230,7 @@ async def download_pdf(url: str, timeout: float = 30.0) -> str:
         async with httpx.AsyncClient(
             follow_redirects=True,
             headers=_get_random_headers(),
-            timeout=httpx.Timeout(timeout, connect=10.0),
+            timeout=httpx.Timeout(timeout, connect=2.0),
         ) as client:
             try:
                 head_resp = await client.head(url)
