@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-
 
 def normalize_whitespace(text: str) -> str:
     """规范化空白字符，将连续空白字符替换为单个空格"""

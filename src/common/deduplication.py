@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Protocol, TypeVar, Iterable, Callable
+from typing import Callable, Iterable, Protocol, TypeVar
+
 from .utils import normalize_whitespace
 
 T = TypeVar("T")

@@ -1,6 +1,6 @@
 import base64
-import re
 import random
+import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -36,6 +36,17 @@ _USER_AGENTS = [
     # Edge
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
 ]
+
+# 中文字符 Unicode 范围（CJK 统一汉字）
+_CHINESE_PATTERN = re.compile(
+    r"[\u4e00-\u9fff\u3400-\u4dbf\U00020000-\U0002a6df\U0002a700-\U0002b73f"
+    r"\U0002b740-\U0002b81f\U0002b820-\U0002ceaf\U0002f800-\U0002fa1f]"
+)
+
+
+def contains_chinese(text: str) -> bool:
+    """检测文本是否包含中文字符"""
+    return bool(_CHINESE_PATTERN.search(text))
 
 
 @dataclass
@@ -152,7 +163,6 @@ def convert_serper_to_serpapi(serper_data_list):
         link = item.get("link")
         snippet = item.get("snippet")
         result_id = item.get("id")
-        year = item.get("year")
         cited_by_count = item.get("citedBy")
         publication_info_summary = item.get("publicationInfo", "")
         pdf_link = item.get("pdfUrl")
@@ -188,7 +198,7 @@ def convert_serper_to_serpapi(serper_data_list):
                 resources.append(
                     {"title": domain, "file_format": "PDF", "link": pdf_link}
                 )
-            except:
+            except Exception:
                 pass
 
         # 构造最终的 Serpapi 字典
@@ -292,6 +302,19 @@ async def serpapi_search_util(query: str, engine: str = "google") -> list:
         api_key = SERPAPI_API_KEYS[0]
         async with httpx.AsyncClient() as client:
             params = {"q": query, "engine": engine}
+
+            # 如果查询包含中文，添加中国地区参数
+            if contains_chinese(query):
+                params.update(
+                    {
+                        "location_requested": "China",
+                        "location_used": "China",
+                        "google_domain": "google.com",
+                        "hl": "zh-cn",
+                        "gl": "cn",
+                    }
+                )
+
             logger.info(
                 f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'} {params}"
             )
@@ -332,6 +355,16 @@ async def serper_search_util(query: str, engine: str = ""):
                 logger.warning(f"New Engine For Serper: {engine}")
                 url_path = engine.split("_")[-1]
             params = {"q": query}
+
+            # 如果查询包含中文，添加中国地区参数
+            if contains_chinese(query):
+                params.update(
+                    {
+                        "gl": "cn",
+                        "hl": "zh-cn",
+                    }
+                )
+
             logger.info(
                 f"正在使用 Serper 搜索: {Config.SERPER_SERVER + f'/{url_path}'} {params}"
             )
@@ -450,7 +483,7 @@ async def firecrawl_scrape_util(
 
                     logger.debug(f"使用 v2 API 爬取: {url}")
                     result = await client.scrape(url=url, **scrape_options)
-    
+
                 # 成功
                 content = result.markdown or ""
                 content_type = "pdf" if is_base64(content) else "markdown"

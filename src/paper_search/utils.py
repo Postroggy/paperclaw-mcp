@@ -3,8 +3,8 @@ from __future__ import annotations
 import hashlib
 import html
 import re
-from urllib.parse import quote_plus
 import xml.etree.ElementTree as ET
+from urllib.parse import quote_plus
 
 _DOI_PREFIX_RE = re.compile(r"^https?://(dx\.)?doi\.org/", re.IGNORECASE)
 

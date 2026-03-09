@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Callable
 
 from src.common.utils import norm_platform
+
 from .google_patents import search_google_patents
 
 SEARCHERS: dict[str, Callable] = {

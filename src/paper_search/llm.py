@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-import json
-import re
 import asyncio
+import json
 import random
+import re
 from dataclasses import dataclass
 from typing import Any
 
+from .debug import debug
+from .http_client import HTTPClient, HTTPStatusError
 from .models import Paper
 from .utils import normalize_whitespace
-from .http_client import HTTPClient
-from .debug import debug
-from .http_client import HTTPStatusError
 
 
 @dataclass(frozen=True)

@@ -2,19 +2,18 @@ import json
 
 from fastapi import APIRouter, HTTPException
 
-from src.paper_search import search_papers as paper_search_search_papers
-from src.paper_search.config import Settings, load_env_file
-from src.patent_search import search_patents
-
+from src.common import load_env_file
 from src.config import Config
 from src.logger import logger
 from src.model import (
     FireCrawlRequest,
     PaperSearchRequest,
     PatentSearchRequest,
-    PatentSearchResponse,
     SerpAPISearchRequest,
 )
+from src.paper_search import search_papers as paper_search_search_papers
+from src.paper_search.config import Settings
+from src.patent_search import search_patents
 from src.util import firecrawl_scrape_util, realtime_search, stable_search
 
 router = APIRouter(prefix="/api")

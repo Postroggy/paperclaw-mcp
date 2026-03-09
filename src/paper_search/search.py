@@ -1,34 +1,32 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import replace
 import json
 import math
 import re
 import time
+from dataclasses import replace
 from typing import Iterable
 
+from src.common import load_env_file
 from src.common.utils import norm_platform
-from .config import DEFAULT_USER_AGENT, Settings, load_env_file
+
+from .config import DEFAULT_USER_AGENT, Settings
 from .debug import debug
 from .http_client import HTTPClient
 from .llm import (
     LLMConfig,
     embeddings,
-    rerank,
     generate_agent_remark,
     generate_agent_remarks_batch,
+    rerank,
 )
 from .models import Paper
 from .platforms import resolve_platform
 from .platforms.core import core_find_oa_url
 from .platforms.crossref import guess_doi_from_crossref
 from .platforms.unpaywall import unpaywall_find_pdf_url
-from .utils import (
-    normalize_doi,
-    normalize_whitespace,
-    title_fingerprint,
-)
+from .utils import normalize_doi, normalize_whitespace, title_fingerprint
 
 try:
     from src.logger import logger  # type: ignore
@@ -660,9 +658,7 @@ async def search_papers(
         )
 
     platforms = [p.strip() for p in (platforms or []) if (p or "").strip()]
-    unique_platforms = {
-        _norm_platform_name(p) for p in platforms if _norm_platform_name(p)
-    }
+    unique_platforms = {norm_platform(p) for p in platforms if norm_platform(p)}
     if settings.platforms_max > 0 and len(unique_platforms) > int(
         settings.platforms_max
     ):

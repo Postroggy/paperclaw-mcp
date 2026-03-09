@@ -6,13 +6,7 @@ from pathlib import Path
 from typing import Final
 
 # 使用公共模块的环境变量加载函数
-from src.common.config_loader import (
-    load_env_file,
-    env_bool,
-    env_int,
-    env_float,
-    maybe_env_int,
-)
+from src.common.config_loader import env_bool, env_float, env_int, maybe_env_int
 from src.common.utils import norm_platform
 
 DEFAULT_USER_AGENT: Final[str] = "PaperSearch/0.1"

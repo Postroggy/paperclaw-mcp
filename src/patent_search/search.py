@@ -7,6 +7,7 @@ from typing import Iterable
 
 from src.common.deduplication import dedupe_by_unique_key, merge_unique
 from src.common.utils import normalize_whitespace
+
 from .config import Settings
 from .http_client import HTTPClient
 from .llm import LLMConfig, generate_agent_remarks_batch, rerank

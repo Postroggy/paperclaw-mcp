@@ -7,7 +7,7 @@ import httpx
 from ..config import Settings
 from ..http_client import HTTPClient
 from ..models import Patent
-from ..utils import normalize_whitespace, extract_patent_number
+from ..utils import normalize_whitespace
 
 
 async def search_google_patents(

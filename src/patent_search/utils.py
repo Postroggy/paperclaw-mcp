@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from src.common.utils import normalize_whitespace, norm_platform
+
+from src.common.utils import norm_platform, normalize_whitespace
 
 
 def title_fingerprint(title: str) -> str:

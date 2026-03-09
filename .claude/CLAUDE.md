@@ -185,6 +185,7 @@ src/
 2. ✅ 执行 `git commit`
 3. ✅ 更新 `checkpoints.md` 检查点清单
 4. ✅ 使用 TodoWrite 更新任务状态
+5. ✅ 生成测试覆盖率报告
 
 ### 新计划模板
 在 `checkpoints.md` 中添加新计划：

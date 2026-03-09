@@ -6,9 +6,9 @@ from __future__ import annotations
 from src.paper_search.llm import (
     LLMConfig,
     embeddings,
-    rerank,
     generate_agent_remark,
     generate_agent_remarks_batch,
+    rerank,
 )
 
 __all__ = [
