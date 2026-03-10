@@ -301,7 +301,7 @@ async def serpapi_search_util(query: str, engine: str = "google") -> list:
     global SERPAPI_API_KEYS
     while SERPAPI_API_KEYS:
         api_key = SERPAPI_API_KEYS[0]
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
             params = {"q": query, "engine": engine}
 
             # 如果查询包含中文，添加中国地区参数
@@ -340,7 +340,7 @@ async def serper_search_util(query: str, engine: str = ""):
     global SERPER_API_KEYS
     while SERPER_API_KEYS:
         api_key = SERPER_API_KEYS[0]
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
             url_path = ENGINE_MAPS.get(engine)
             if not url_path:
                 logger.warning(f"New Engine For Serper: {engine}")
