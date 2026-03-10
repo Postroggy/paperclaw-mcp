@@ -45,8 +45,8 @@ class PatentSearchRequest(BaseModel):
 
     query: str = Field(..., description="搜索关键词")
     platforms: List[str] = Field(
-        default=["google_patents"],
-        description="搜索平台列表",
+        default_factory=lambda: ["google_patents", "lens"],
+        description="搜索平台列表；为空时使用默认平台（google_patents、lens）",
     )
     limit: int = Field(
         default=10,
@@ -55,12 +55,12 @@ class PatentSearchRequest(BaseModel):
         description="返回结果数量",
     )
     enable_rerank: bool = Field(
-        default=True,
-        description="启用 LLM 重排序",
+        default=False,
+        description="启用 LLM 重排序（默认关闭）",
     )
     enable_summary: bool = Field(
-        default=True,
-        description="启用中文摘要生成",
+        default=False,
+        description="启用中文摘要生成（默认关闭）",
     )
 
 
