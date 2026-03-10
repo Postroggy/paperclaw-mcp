@@ -127,6 +127,97 @@ class TestConfigValidate:
         assert errors == []
 
 
+class TestConfigMaskSensitiveValue:
+    """测试 Config._mask_sensitive_value 方法"""
+
+    def test_mask_sensitive_value_method_exists(self) -> None:
+        """测试脱敏方法存在"""
+        assert hasattr(Config, "_mask_sensitive_value")
+        assert callable(Config._mask_sensitive_value)
+
+    def test_mask_api_key(self) -> None:
+        """测试 API_KEY 脱敏"""
+        api_key = "sk-1234567890abcdef"
+        result = Config._mask_sensitive_value("SERPAPI_API_KEY", api_key)
+        assert result == "sk...ef"
+        assert "1234567890abcd" not in result
+
+    def test_mask_secret(self) -> None:
+        """测试 SECRET 脱敏"""
+        secret = "my_secret_password_123"
+        result = Config._mask_sensitive_value("DB_SECRET", secret)
+        assert result == "my...23"
+        assert "secret_password" not in result
+
+    def test_mask_password(self) -> None:
+        """测试 PASSWORD 脱敏"""
+        password = "admin123456"
+        result = Config._mask_sensitive_value("ADMIN_PASSWORD", password)
+        assert result == "ad...56"
+        assert "min1234" not in result
+
+    def test_mask_token(self) -> None:
+        """测试 TOKEN 脱敏"""
+        token = "bearer_token_xyz_abc"
+        result = Config._mask_sensitive_value("ACCESS_TOKEN", token)
+        assert result == "be...bc"
+        assert "arer_token_xyz_a" not in result
+
+    def test_mask_short_sensitive_value(self) -> None:
+        """测试短敏感值脱敏（≤4位）"""
+        short_key = "abcd"
+        result = Config._mask_sensitive_value("API_KEY", short_key)
+        # 短值应该显示前2位...后2位
+        assert result == "ab...cd"
+
+    def test_mask_very_short_sensitive_value(self) -> None:
+        """测试极短敏感值脱敏（<4位）"""
+        very_short = "ab"
+        result = Config._mask_sensitive_value("API_KEY", very_short)
+        assert result == "ab...ab"
+
+    def test_non_sensitive_field_unchanged(self) -> None:
+        """测试非敏感字段保持原样"""
+        value = "https://api.example.com"
+        result = Config._mask_sensitive_value("API_SERVER", value)
+        assert result == value
+
+    def test_non_sensitive_field_with_string_value(self) -> None:
+        """测试非敏感字段字符串值保持原样"""
+        value = "SERPAPI"
+        result = Config._mask_sensitive_value("SEARCH_ENABLE", value)
+        assert result == value
+
+    def test_non_sensitive_numeric_value(self) -> None:
+        """测试非敏感数值保持原样"""
+        value = 8000
+        result = Config._mask_sensitive_value("PORT", value)
+        assert result == "8000"
+
+    def test_non_sensitive_boolean_value(self) -> None:
+        """测试非敏感布尔值保持原样"""
+        result_true = Config._mask_sensitive_value("DEBUG", True)
+        assert result_true == "True"
+
+        result_false = Config._mask_sensitive_value("DEBUG", False)
+        assert result_false == "False"
+
+    def test_case_insensitive_keyword_detection(self) -> None:
+        """测试关键词检测不区分大小写"""
+        value = "secret123"
+        # 小写
+        result_lower = Config._mask_sensitive_value("api_key", value)
+        assert "secret123" not in result_lower
+
+        # 混合
+        result_mixed = Config._mask_sensitive_value("Api_Key", value)
+        assert "secret123" not in result_mixed
+
+        # 大写
+        result_upper = Config._mask_sensitive_value("API_KEY", value)
+        assert "secret123" not in result_upper
+
+
 class TestConfigShow:
     """测试 Config.show 方法"""
 
