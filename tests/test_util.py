@@ -586,6 +586,307 @@ class TestSerperSearchUtilEdgeCases:
 # ============================================================================
 
 
+class TestGetResultsPerPage:
+    """测试 _get_results_per_page 函数"""
+
+    def test_get_results_per_page_google(self) -> None:
+        """测试 Google 引擎的每页结果数"""
+        from src.util import _get_results_per_page
+
+        result = _get_results_per_page("google")
+        assert result == 10
+
+    def test_get_results_per_page_google_light(self) -> None:
+        """测试 Google Light 引擎的每页结果数"""
+        from src.util import _get_results_per_page
+
+        result = _get_results_per_page("google_light")
+        assert result == 10
+
+    def test_get_results_per_page_google_scholar(self) -> None:
+        """测试 Google Scholar 引擎的每页结果数"""
+        from src.util import _get_results_per_page
+
+        result = _get_results_per_page("google_scholar")
+        assert result == 10
+
+    def test_get_results_per_page_google_patents(self) -> None:
+        """测试 Google Patents 引擎的每页结果数"""
+        from src.util import _get_results_per_page
+
+        result = _get_results_per_page("google_patents")
+        assert result == 10
+
+    def test_get_results_per_page_unknown_engine(self) -> None:
+        """测试未知引擎的每页结果数"""
+        from src.util import _get_results_per_page
+
+        result = _get_results_per_page("unknown_engine")
+        assert result == 10
+
+
+class TestGetPaginationParams:
+    """测试 _get_pagination_params 函数"""
+
+    def test_get_pagination_params_google(self) -> None:
+        """测试 Google 引擎的分页参数"""
+        from src.util import _get_pagination_params
+
+        result = _get_pagination_params("google", page=1, results_per_page=10)
+        assert result == {"start": 0}
+
+        result = _get_pagination_params("google", page=2, results_per_page=10)
+        assert result == {"start": 10}
+
+        result = _get_pagination_params("google", page=3, results_per_page=10)
+        assert result == {"start": 20}
+
+    def test_get_pagination_params_google_light(self) -> None:
+        """测试 Google Light 引擎的分页参数"""
+        from src.util import _get_pagination_params
+
+        result = _get_pagination_params("google_light", page=1, results_per_page=10)
+        assert result == {"start": 0}
+
+        result = _get_pagination_params("google_light", page=5, results_per_page=10)
+        assert result == {"start": 40}
+
+    def test_get_pagination_params_google_scholar(self) -> None:
+        """测试 Google Scholar 引擎的分页参数（使用 start + num）"""
+        from src.util import _get_pagination_params
+
+        result = _get_pagination_params("google_scholar", page=1, results_per_page=10)
+        assert result == {"start": 0, "num": 10}
+
+        result = _get_pagination_params("google_scholar", page=2, results_per_page=10)
+        assert result == {"start": 10, "num": 10}
+
+        result = _get_pagination_params("google_scholar", page=3, results_per_page=20)
+        assert result == {"start": 40, "num": 20}
+
+    def test_get_pagination_params_google_patents(self) -> None:
+        """测试 Google Patents 引擎的分页参数（使用 page + num）"""
+        from src.util import _get_pagination_params
+
+        result = _get_pagination_params("google_patents", page=1, results_per_page=10)
+        assert result == {"page": 1, "num": 10}
+
+        result = _get_pagination_params("google_patents", page=3, results_per_page=20)
+        assert result == {"page": 3, "num": 20}
+
+    def test_get_pagination_params_unknown_engine(self) -> None:
+        """测试未知引擎的分页参数（默认使用 start）"""
+        from src.util import _get_pagination_params
+
+        result = _get_pagination_params("unknown", page=2, results_per_page=10)
+        assert result == {"start": 10}
+
+
+@pytest.mark.asyncio
+class TestSerpapiSearchUtilPagination:
+    """测试 serpapi_search_util 的分页功能"""
+
+    async def test_search_with_page_param(self) -> None:
+        """测试带 page 参数的搜索"""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(return_value=mock_response)
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await serpapi_search_util(query="test", engine="google", page=2)
+
+            # 验证请求参数包含正确的 start 值
+            call_args = mock_client.get.call_args
+            params = call_args[1]["params"]
+            assert params["start"] == 10  # page=2 -> start=10
+            assert len(result) == 10
+
+    async def test_search_with_limit_no_pagination_needed(self) -> None:
+        """测试 limit 不超过单页限制时的搜索"""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 6)]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(return_value=mock_response)
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await serpapi_search_util(query="test", engine="google", limit=5)
+
+            # 只调用一次
+            assert mock_client.get.call_count == 1
+            assert len(result) == 5
+
+    async def test_search_with_limit_multi_page(self) -> None:
+        """测试 limit 超过单页限制时的多页搜索"""
+        page1_response = MagicMock()
+        page1_response.status_code = 200
+        page1_response.json.return_value = {
+            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]
+        }
+
+        page2_response = MagicMock()
+        page2_response.status_code = 200
+        page2_response.json.return_value = {
+            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(11, 16)]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(side_effect=[page1_response, page2_response])
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await serpapi_search_util(query="test", engine="google", limit=15)
+
+            # 应该调用两次
+            assert mock_client.get.call_count == 2
+            # 第一次调用 start=0
+            call1_params = mock_client.get.call_args_list[0][1]["params"]
+            assert call1_params["start"] == 0
+            # 第二次调用 start=10
+            call2_params = mock_client.get.call_args_list[1][1]["params"]
+            assert call2_params["start"] == 10
+            # 返回 15 条结果
+            assert len(result) == 15
+
+    async def test_search_with_limit_exact_page_boundary(self) -> None:
+        """测试 limit 恰好等于一页结果数"""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(return_value=mock_response)
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await serpapi_search_util(query="test", engine="google", limit=10)
+
+            # 只调用一次
+            assert mock_client.get.call_count == 1
+            assert len(result) == 10
+
+    async def test_search_with_page_and_limit_combination(self) -> None:
+        """测试 page 和 limit 组合使用"""
+        page1_response = MagicMock()
+        page1_response.status_code = 200
+        page1_response.json.return_value = {
+            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(11, 21)]
+        }
+
+        page2_response = MagicMock()
+        page2_response.status_code = 200
+        page2_response.json.return_value = {
+            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(21, 26)]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(side_effect=[page1_response, page2_response])
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            # 从第 2 页开始获取 15 条结果
+            result = await serpapi_search_util(query="test", engine="google", page=2, limit=15)
+
+            # 第一次调用 start=10 (page=2)
+            call1_params = mock_client.get.call_args_list[0][1]["params"]
+            assert call1_params["start"] == 10
+            # 第二次调用 start=20 (page=3)
+            call2_params = mock_client.get.call_args_list[1][1]["params"]
+            assert call2_params["start"] == 20
+            # 返回 15 条结果
+            assert len(result) == 15
+
+    async def test_search_with_limit_none_uses_default(self) -> None:
+        """测试 limit=None 时使用默认值"""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "organic_results": [{"title": "Result 1", "link": "https://example.com/1"}]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(return_value=mock_response)
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await serpapi_search_util(query="test", engine="google", limit=None)
+
+            # limit=None 只获取一页
+            assert mock_client.get.call_count == 1
+            call_params = mock_client.get.call_args[1]["params"]
+            assert "num" not in call_params  # Google 不使用 num
+
+
+@pytest.mark.asyncio
+class TestSerperSearchUtilPagination:
+    """测试 serper_search_util 的分页功能"""
+
+    async def test_search_with_page_param(self) -> None:
+        """测试带 page 参数的搜索"""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "organic": [{"title": "Result 1", "link": "https://example.com/1", "snippet": "Snippet 1"}]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(return_value=mock_response)
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await serper_search_util(query="test", engine="google", page=2)
+
+            # 验证请求参数包含正确的 page 值
+            call_args = mock_client.get.call_args
+            params = call_args[1]["params"]
+            assert params["page"] == 2
+            assert len(result) == 1
+
+    async def test_search_with_limit_multi_page(self) -> None:
+        """测试 limit 超过单页限制时的多页搜索（Serper 每页固定10条）"""
+        page1_response = MagicMock()
+        page1_response.status_code = 200
+        page1_response.json.return_value = {
+            "organic": [{"title": f"Result {i}", "link": f"https://example.com/{i}", "snippet": f"Snippet {i}"} for i in range(1, 11)]
+        }
+
+        page2_response = MagicMock()
+        page2_response.status_code = 200
+        page2_response.json.return_value = {
+            "organic": [{"title": f"Result {i}", "link": f"https://example.com/{i}", "snippet": f"Snippet {i}"} for i in range(11, 16)]
+        }
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = MagicMock()
+            mock_client.get = AsyncMock(side_effect=[page1_response, page2_response])
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await serper_search_util(query="test", engine="google", limit=15)
+
+            # 应该调用两次
+            assert mock_client.get.call_count == 2
+            # 第一次调用 page=1
+            call1_params = mock_client.get.call_args_list[0][1]["params"]
+            assert call1_params["page"] == 1
+            # 第二次调用 page=2
+            call2_params = mock_client.get.call_args_list[1][1]["params"]
+            assert call2_params["page"] == 2
+            # 返回 15 条结果
+            assert len(result) == 15
+
+
 class TestEngineMaps:
     """测试 ENGINE_MAPS 配置"""
 

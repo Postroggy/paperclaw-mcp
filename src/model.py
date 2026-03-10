@@ -11,6 +11,17 @@ class SerpAPISearchRequest(BaseModel):
         default="google",
         description="搜索引擎: 例如 google, google_light, google_patents",
     )
+    page: int = Field(
+        default=1,
+        ge=1,
+        description="页码，从1开始（不同搜索引擎对分页支持不同）",
+    )
+    limit: int | None = Field(
+        default=10,
+        ge=1,
+        le=100,
+        description="返回结果数量上限；当服务不支持单页设置时，会通过多次翻页获取；默认使用服务默认值",
+    )
     # location: Optional[str] = Field(default=None, description="搜索位置")
 
 

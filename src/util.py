@@ -274,78 +274,188 @@ async def http_search(client, method, url, params=None, json=None):
     return await client.getattr(method)(url, params=params, json=json)
 
 
+def _get_results_per_page(engine: str) -> int:
+    """
+    获取不同搜索引擎每页的默认结果数
+
+    Args:
+        engine: 搜索引擎名称
+
+    Returns:
+        每页结果数
+    """
+    if engine == "google_patents":
+        return 10  # patents 支持 num 参数，默认每页10条
+    # Google, Google_Light 等默认每页10条
+    return 10
+
+
+def _get_pagination_params(engine: str, page: int, results_per_page: int) -> dict:
+    """
+    根据搜索引擎类型返回对应的分页参数
+
+    Args:
+        engine: 搜索引擎名称
+        page: 页码（从1开始）
+        results_per_page: 每页结果数
+
+    Returns:
+        分页参数字典
+    """
+    if engine == "google_scholar":
+        # Google Scholar 使用 start 和 num 参数
+        return {"start": (page - 1) * results_per_page, "num": results_per_page}
+    elif engine in ("google", "google_light"):
+        # Google/Google_Light 使用 start 参数（0-based，每次递增10）
+        return {"start": (page - 1) * 10}
+    elif engine == "google_patents":
+        # Patents 使用 page 和 num 参数
+        return {"page": page, "num": results_per_page}
+    else:
+        # 默认使用 start 参数
+        return {"start": (page - 1) * 10}
+
+
 @alru_cache(maxsize=Config.STABLE_CACHE_MAXSIZE, ttl=Config.STABLE_CACHE_TTL)
-async def stable_search(query: str, engine: str = "google"):
+async def stable_search(
+    query: str, engine: str = "google", page: int = 1, limit: int | None = None
+):
     """稳定的search，例如，文献search"""
-    return await search_server(query, engine)
+    return await search_server(query, engine, page, limit)
 
 
 @alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
-async def realtime_search(query: str, engine: str = "google"):
+async def realtime_search(
+    query: str, engine: str = "google", page: int = 1, limit: int | None = None
+):
     """实时的search，例如，新闻等"""
-    return await search_server(query, engine)
+    return await search_server(query, engine, page, limit)
 
 
-async def search_server(query: str, engine: str = "google"):
+async def search_server(
+    query: str, engine: str = "google", page: int = 1, limit: int | None = None
+):
     """搜索服务"""
     if Config.SEARCH_ENABLE == "SERPAPI":
-        return await serpapi_search_util(query=query, engine=engine)
+        return await serpapi_search_util(query=query, engine=engine, page=page, limit=limit)
     elif Config.SEARCH_ENABLE == "SERPER":
-        return await serper_search_util(query=query, engine=engine)
+        return await serper_search_util(query=query, engine=engine, page=page, limit=limit)
     else:
         logger.error(f"Not Suppor Search: {Config.SEARCH_ENABLE}")
         return {}
 
 
-async def serpapi_search_util(query: str, engine: str = "google") -> list:
+async def serpapi_search_util(
+    query: str, engine: str = "google", page: int = 1, limit: int | None = None
+) -> list:
+    """
+    SerpAPI 搜索工具函数
+
+    Args:
+        query: 搜索关键词
+        engine: 搜索引擎 (google, google_light, google_patents 等)
+        page: 页码，从1开始
+        limit: 返回结果数量上限；若为 None 则使用服务默认值
+
+    Returns:
+        搜索结果列表
+
+    Raises:
+        Exception: 搜索失败时抛出异常
+    """
     global SERPAPI_API_KEYS
-    while SERPAPI_API_KEYS:
-        api_key = SERPAPI_API_KEYS[0]
+    results_per_page = _get_results_per_page(engine)
+    all_results = []
+
+    # 计算需要调用多少页
+    if limit is None:
+        pages_to_fetch = 1
+    else:
+        pages_to_fetch = (limit + results_per_page - 1) // results_per_page
+
+    api_key = SERPAPI_API_KEYS[0]
+    for page_offset in range(pages_to_fetch):
+        actual_page = page + page_offset
         async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
             params = {"q": query, "engine": engine}
+            # 根据引擎类型设置分页参数
+            params.update(_get_pagination_params(engine, actual_page, results_per_page))
 
-            # 如果查询包含中文，添加中国地区参数
-            if contains_chinese(query):
-                params.update(
-                    {
-                        "location_requested": "China",
-                        "location_used": "China",
-                        "google_domain": "google.com",
-                        "hl": "zh-cn",
-                        "gl": "cn",
-                    }
-                )
-
-            logger.info(
-                f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'} {params}"
+        # 如果查询包含中文，添加中国地区参数
+        if contains_chinese(query):
+            params.update(
+                {
+                    "location_requested": "China",
+                    "location_used": "China",
+                    "google_domain": "google.com",
+                    "hl": "zh-cn",
+                    "gl": "cn",
+                }
             )
-            params["api_key"] = api_key
-            response = await client.get(
-                Config.SERPAPI_SERVER + "/search", params=params
-            )
-            if response.status_code == 200:
-                result = response.json()
-                return result.get("organic_results", [])
 
+        logger.info(
+            f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'} {params}"
+        )
+        params["api_key"] = api_key
+        response = await client.get(
+            Config.SERPAPI_SERVER + "/search", params=params
+        )
+        if response.status_code == 200:
+            result = response.json()
+            page_results = result.get("organic_results", [])
+            all_results.extend(page_results)
+
+            # 如果已经获取足够结果或当前页结果为空，停止翻页
+            if limit and len(all_results) >= limit:
+                return all_results[:limit]
+            if not page_results:
+                return all_results
+            
+        else:
             logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
-            raise Exception(
-                f"SerpAPI error: {response.status_code} - {response.text}"
-            )
+
 
     logger.error("SerpAPI KEYS EMPTY")
     raise Exception("SerpAPI Error")
 
 
-async def serper_search_util(query: str, engine: str = ""):
+async def serper_search_util(
+    query: str, engine: str = "", page: int = 1, limit: int | None = None
+) -> list:
+    """
+    Serper 搜索工具函数
+
+    Args:
+        query: 搜索关键词
+        engine: 搜索引擎
+        page: 页码，从1开始（Serper 每页固定10条）
+        limit: 返回结果数量上限；若超过10条会多次翻页获取
+
+    Returns:
+        搜索结果列表
+
+    Raises:
+        Exception: 搜索失败时抛出异常
+    """
     global SERPER_API_KEYS
-    while SERPER_API_KEYS:
-        api_key = SERPER_API_KEYS[0]
+    RESULTS_PER_PAGE = 10  # Serper 每页固定10条
+    all_results = []
+
+    # 计算需要调用多少页
+    if limit is None:
+        pages_to_fetch = 1
+    else:
+        pages_to_fetch = (limit + RESULTS_PER_PAGE - 1) // RESULTS_PER_PAGE
+
+    api_key = SERPER_API_KEYS
+    for page_offset in range(pages_to_fetch):
+        actual_page = page + page_offset
         async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
             url_path = ENGINE_MAPS.get(engine)
             if not url_path:
                 logger.warning(f"New Engine For Serper: {engine}")
                 url_path = engine.split("_")[-1]
-            params = {"q": query}
+            params = {"q": query, "page": actual_page}
 
             # 如果查询包含中文，添加中国地区参数
             if contains_chinese(query):
@@ -366,16 +476,19 @@ async def serper_search_util(query: str, engine: str = ""):
 
             if response.status_code == 200:
                 result = response.json()
-                return convert_serper_to_serpapi(result.get("organic", []))
-            # else:
-            #     SERPER_API_KEYS = SERPER_API_KEYS[1:]
-            #     logger.error(
-            #         f"Serper Key 失败移除 [{response.status_code}] :{api_key[:5]}...{api_key[-5:]}"
-            #     )
-            #     continue
+                page_results = convert_serper_to_serpapi(result.get("organic", []))
+                all_results.extend(page_results)
 
-    logger.error("Serper KEYS EMPTY")
-    raise Exception("Serper Error")
+                # 如果已经获取足够结果或当前页结果为空，停止翻页
+                if limit and len(all_results) >= limit:
+                    return all_results[:limit]
+                if not page_results:
+                    return all_results
+                
+            else:
+                logger.error(f"Serper 错误: {response.status_code} - {response.text}")
+
+    return all_results
 
 
 @alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
