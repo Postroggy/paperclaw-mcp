@@ -40,18 +40,27 @@ DEFAULT_PATENT_SEARCH_PLATFORMS = [
     summary="使用 SerpAPI 执行网络搜索",
     description="""
     使用 SerpAPI 执行网络搜索
+
+    分页说明：
+    - Serper 服务：使用 page 参数，每页固定10条；当 limit > 10 时会自动翻页
+    - SerpAPI Google/Google_Light：使用 start 参数（从0开始），每页10条
+    - SerpAPI Patents：使用 page 和 num 参数
+
     Args:
         {
             "q": "Coffee",
             "engine": "google_light",
+            "page": 1,
+            "limit": 20
         }
+
     Returns:
         [
             {
-                'position': 1, 
-                'title': '标题', 
-                'link': '链接', 
-                'date': 'Jan 15, 2024', 
+                'position': 1,
+                'title': '标题',
+                'link': '链接',
+                'date': 'Jan 15, 2024',
                 'snippet': '摘要'
             }
         ]
@@ -61,9 +70,13 @@ async def serpapi_search(request: SerpAPISearchRequest):
     logger.info(f"向 Search 发送请求: {request.model_dump()}")
     try:
         if request.engine in Config.STABLE_ENGINE:
-            return await stable_search(query=request.q, engine=request.engine)
+            return await stable_search(
+                query=request.q, engine=request.engine, page=request.page, limit=request.limit
+            )
         else:
-            return await realtime_search(query=request.q, engine=request.engine)
+            return await realtime_search(
+                query=request.q, engine=request.engine, page=request.page, limit=request.limit
+            )
     except Exception as e:
         logger.error(f"SerpAPI 搜索失败: {e}")
         raise HTTPException(status_code=500, detail=f"SerpAPI 搜索失败: {e}")

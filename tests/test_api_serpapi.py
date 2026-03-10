@@ -206,3 +206,103 @@ class TestSerpAPIEndpoint:
             )
 
             assert response.status_code == 200
+
+    async def test_serpapi_search_with_page_param(
+        self, client: AsyncClient, sample_serpapi_response: dict
+    ) -> None:
+        """测试分页参数 page"""
+        with patch("src.util.serper_search_util") as mock_search:
+            mock_search.return_value = sample_serpapi_response["organic_results"]
+
+            response = await client.post(
+                "/api/serpapi",
+                json={"q": "test", "engine": "google", "page": 2},
+            )
+
+            assert response.status_code == 200
+            # 验证 page 参数被传递
+            mock_search.assert_called_once()
+            call_kwargs = mock_search.call_args.kwargs
+            assert call_kwargs.get("page") == 2
+
+    async def test_serpapi_search_with_limit_param(
+        self, client: AsyncClient
+    ) -> None:
+        """测试限制数量参数 limit"""
+        with patch("src.util.serper_search_util") as mock_search:
+            mock_search.return_value = []
+
+            response = await client.post(
+                "/api/serpapi",
+                json={"q": "test", "engine": "google", "limit": 20},
+            )
+
+            assert response.status_code == 200
+            call_kwargs = mock_search.call_args.kwargs
+            assert call_kwargs.get("limit") == 20
+
+    async def test_serpapi_search_with_page_and_limit(
+        self, client: AsyncClient
+    ) -> None:
+        """测试同时使用 page 和 limit 参数"""
+        with patch("src.util.serper_search_util") as mock_search:
+            mock_search.return_value = []
+
+            response = await client.post(
+                "/api/serpapi",
+                json={"q": "test", "engine": "google", "page": 3, "limit": 50},
+            )
+
+            assert response.status_code == 200
+            call_kwargs = mock_search.call_args.kwargs
+            assert call_kwargs.get("page") == 3
+            assert call_kwargs.get("limit") == 50
+
+    async def test_serpapi_search_page_validation(
+        self, client: AsyncClient
+    ) -> None:
+        """测试 page 参数验证（必须 >= 1）"""
+        response = await client.post(
+            "/api/serpapi",
+            json={"q": "test", "engine": "google", "page": 0},
+        )
+
+        # Pydantic 验证错误
+        assert response.status_code == 422
+
+    async def test_serpapi_search_limit_validation(
+        self, client: AsyncClient
+    ) -> None:
+        """测试 limit 参数验证（必须 1-100）"""
+        # 超过最大值
+        response = await client.post(
+            "/api/serpapi",
+            json={"q": "test", "engine": "google", "limit": 101},
+        )
+        assert response.status_code == 422
+
+        # 小于最小值
+        response = await client.post(
+            "/api/serpapi",
+            json={"q": "test", "engine": "google", "limit": 0},
+        )
+        assert response.status_code == 422
+
+    async def test_serpapi_search_default_page_limit(
+        self, client: AsyncClient, sample_serpapi_response: dict
+    ) -> None:
+        """测试默认的 page 和 limit 值"""
+        with patch("src.util.serper_search_util") as mock_search:
+            mock_search.return_value = sample_serpapi_response["organic_results"]
+
+            response = await client.post(
+                "/api/serpapi",
+                json={"q": "test", "engine": "google"},
+            )
+
+            assert response.status_code == 200
+            call_kwargs = mock_search.call_args.kwargs
+            # 默认 page=1
+            assert call_kwargs.get("page") == 1
+            # 默认 limit=None
+            assert call_kwargs.get("limit") is None
