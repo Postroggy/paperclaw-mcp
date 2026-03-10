@@ -63,6 +63,9 @@ class Config:
         os.getenv("PATENTSEARCH_RERANK_ENABLED", "True").lower() == "true"
     )
 
+    # LENS.org API 配置
+    LENS_API_KEY = os.getenv("LENS_API_KEY", "")
+
     # 验证必要配置
     @classmethod
     def validate(cls):
