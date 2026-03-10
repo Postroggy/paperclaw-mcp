@@ -119,11 +119,12 @@ def is_auth_error(error_msg: str) -> bool:
 
 
 def remove_key_from_global(api_key: str) -> bool:
-    """从全局列表中移除无效 Key"""
-    global FIRECRAWL_API_KEYS
-    if api_key in FIRECRAWL_API_KEYS:
-        FIRECRAWL_API_KEYS = [k for k in FIRECRAWL_API_KEYS if k != api_key]
-        return True
+    """从全局列表中移除无效 Key（暂时禁用）"""
+    # 暂时禁用 key 删除逻辑
+    # global FIRECRAWL_API_KEYS
+    # if api_key in FIRECRAWL_API_KEYS:
+    #     FIRECRAWL_API_KEYS = [k for k in FIRECRAWL_API_KEYS if k != api_key]
+    #     return True
     return False
 
 
@@ -325,21 +326,11 @@ async def serpapi_search_util(query: str, engine: str = "google") -> list:
             if response.status_code == 200:
                 result = response.json()
                 return result.get("organic_results", [])
-            else:
-                if (
-                    response.status_code == 429
-                    and "Your account has run out of searches" in response.text
-                ):
-                    SERPAPI_API_KEYS = SERPAPI_API_KEYS[1:]
-                    logger.error(
-                        f"SerpAPI Key Out of searches :{api_key[:5]}...{api_key[-5:]}"
-                    )
-                    continue
 
-                logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
-                raise Exception(
-                    f"SerpAPI error: {response.status_code} - {response.text}"
-                )
+            logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
+            raise Exception(
+                f"SerpAPI error: {response.status_code} - {response.text}"
+            )
 
     logger.error("SerpAPI KEYS EMPTY")
     raise Exception("SerpAPI Error")
@@ -376,12 +367,12 @@ async def serper_search_util(query: str, engine: str = ""):
             if response.status_code == 200:
                 result = response.json()
                 return convert_serper_to_serpapi(result.get("organic", []))
-            else:
-                SERPER_API_KEYS = SERPER_API_KEYS[1:]
-                logger.error(
-                    f"Serper Key 失败移除 [{response.status_code}] :{api_key[:5]}...{api_key[-5:]}"
-                )
-                continue
+            # else:
+            #     SERPER_API_KEYS = SERPER_API_KEYS[1:]
+            #     logger.error(
+            #         f"Serper Key 失败移除 [{response.status_code}] :{api_key[:5]}...{api_key[-5:]}"
+            #     )
+            #     continue
 
     logger.error("Serper KEYS EMPTY")
     raise Exception("Serper Error")
@@ -518,14 +509,14 @@ async def firecrawl_scrape_util(
             except Exception as e:
                 error_msg = str(e)
 
-                # 认证错误：剔除 Key 并继续尝试下一个
-                if is_auth_error(error_msg):
-                    key_suffix = api_key[-5:] if len(api_key) > 5 else "****"
-                    logger.warning(
-                        f"API Key 无效（异常），已剔除 [{key_suffix}]: {error_msg}"
-                    )
-                    remove_key_from_global(api_key)
-                    continue
+                # # 认证错误：剔除 Key 并继续尝试下一个
+                # if is_auth_error(error_msg):
+                #     key_suffix = api_key[-5:] if len(api_key) > 5 else "****"
+                #     logger.warning(
+                #         f"API Key 无效（异常），已剔除 [{key_suffix}]: {error_msg}"
+                #     )
+                #     remove_key_from_global(api_key)
+                #     continue
 
                 last_error = error_msg
                 logger.error(f"FireCrawl[{config_obj.api_url}] 网络错误: {last_error}")
