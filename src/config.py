@@ -84,10 +84,37 @@ class Config:
         return errors
 
     @classmethod
+    def _mask_sensitive_value(cls, attr_name: str, attr_value: str) -> str:
+        """对敏感值进行脱敏处理
+
+        Args:
+            attr_name: 属性名
+            attr_value: 属性值
+
+        Returns:
+            脱敏后的值，如果非敏感字段则原样返回
+        """
+        # 敏感字段关键词
+        sensitive_keywords = ("KEY", "SECRET", "PASSWORD", "TOKEN")
+
+        # 检查是否为敏感字段
+        is_sensitive = any(keyword in attr_name.upper() for keyword in sensitive_keywords)
+
+        if not is_sensitive:
+            return str(attr_value)
+
+        # 对敏感值进行脱敏：显示前3位和后4位，中间用星号代替
+        value_str = str(attr_value)
+        if len(value_str) <= 8:
+            return "*" * len(value_str)
+        return f"{value_str[:3]}...{value_str[-4:]}"
+
+    @classmethod
     def show(cls):
-        """打印所有配置参数及其值"""
+        """打印所有配置参数及其值（敏感信息已脱敏）"""
         logger.info("=== 应用配置参数列表 ===")
         for attr_name in dir(cls):
             if not attr_name.startswith("__") and not callable(getattr(cls, attr_name)):
                 attr_value = getattr(cls, attr_name)
-                logger.info(f"{attr_name:<25} = {attr_value}")
+                masked_value = cls._mask_sensitive_value(attr_name, attr_value)
+                logger.info(f"{attr_name:<25} = {masked_value}")
