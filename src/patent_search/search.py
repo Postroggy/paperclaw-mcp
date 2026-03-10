@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import Iterable
 
+from loguru import logger
+
 from src.common.deduplication import dedupe_by_unique_key, merge_unique
 from src.common.utils import normalize_whitespace
 
@@ -51,12 +53,15 @@ async def _search_all_platforms(
 ) -> list[Patent]:
     """并发搜索所有平台"""
 
-    async def search_one(platform_name: str) -> list[Patent]:
+    async def search_one(platform_name: str) -> tuple[str, list[Patent]]:
         searcher = resolve_platform(platform_name)
         if not searcher:
-            return []
+            logger.warning(f"平台 {platform_name} 未找到搜索器")
+            return platform_name, []
         limit = settings.limit_for_platform(platform_name)
-        return await searcher(client, query=query, limit=limit, settings=settings)
+        results = await searcher(client, query=query, limit=limit, settings=settings)
+        logger.info(f"平台 {platform_name} 搜索返回 {len(results)} 条结果")
+        return platform_name, results
 
     tasks = [search_one(name) for name in platform_names]
     results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -64,9 +69,11 @@ async def _search_all_platforms(
     all_patents: list[Patent] = []
     for result in results:
         if isinstance(result, Exception):
+            logger.error(f"平台搜索异常: {result}")
             continue
-        if isinstance(result, list):
-            all_patents.extend(result)
+        if isinstance(result, tuple):
+            platform_name, patents = result
+            all_patents.extend(patents)
 
     return all_patents
 
