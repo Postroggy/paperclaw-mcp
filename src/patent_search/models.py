@@ -50,7 +50,7 @@ class Patent:
 
     def to_dict(self) -> dict[str, Any]:
         """转换为字典，用于 JSON 序列化"""
-        return {
+        result = {
             "title": self.title,
             "abstract": self.abstract,
             "patent_number": self.patent_number,
@@ -73,3 +73,7 @@ class Patent:
             "status": self.status,
             "agent_remark": self.agent_remark,
         }
+        # 添加 extra 字段中的内容
+        if self.extra:
+            result.update(self.extra)
+        return result

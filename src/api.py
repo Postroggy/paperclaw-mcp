@@ -28,6 +28,11 @@ DEFAULT_PAPER_SEARCH_PLATFORMS = [
     "InfoXMed",
 ]
 
+DEFAULT_PATENT_SEARCH_PLATFORMS = [
+    "google_patents",
+    "lens",
+]
+
 
 @router.post(
     "/serpapi",
@@ -196,14 +201,26 @@ async def paper_search(request: PaperSearchRequest):
     Args:
         {
             "query": "Angiopep-2 LRP1",
-            "platforms": ["google_patents"],
+            "platforms": ["google_patents", "lens"],
             "limit": 10,
-            "enable_rerank": true,
-            "enable_summary": true
+            "enable_rerank": false,
+            "enable_summary": false
         }
 
     Returns:
-        专利列表，同 paper_search 格式
+        [
+            {
+                "title": "专利标题",
+                "abstract": "摘要",
+                "url": "落地页链接",
+                "patent_number": "专利号",
+                "assignee": "专利权人",
+                "filing_date": "申请日期",
+                "publication_date": "公开日期",
+                "agent_remark": "中文摘要/相关性说明（若启用 LLM）",
+                "source_platform": "google_patents | lens"
+            }
+        ]
     """,
 )
 async def patent_search(request: PatentSearchRequest):

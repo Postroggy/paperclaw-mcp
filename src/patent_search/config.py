@@ -72,6 +72,7 @@ class Settings:
         # 显式平台限制
         explicit_limits = {
             "PATENTSEARCH_PLATFORM_LIMIT_GOOGLEPATENTS": "googlepatents",
+            "PATENTSEARCH_PLATFORM_LIMIT_LENS": "lens",
         }
         for env_key, platform_key in explicit_limits.items():
             v = os.getenv(env_key)
