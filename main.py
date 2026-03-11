@@ -20,13 +20,13 @@ if config_errors:
 
 @asynccontextmanager
 async def app_lifespan(app: FastAPI):
-    logger.info("Web Search MCP Server 正在运行...")
+    logger.info("MCP Server 正在运行...")
     yield
-    logger.info("Web Search MCP Server 正在关闭...")
+    logger.info("MCP Server 正在关闭...")
 
 
 app = FastAPI(
-    title="Web Search MCP Server",
+    title="MCP Server",
     description="MCP Server with SerpAPI and FireCrawl tools",
     version="1.0.0",
     lifespan=app_lifespan,
@@ -41,8 +41,8 @@ app.include_router(router)
 
 mcp = FastApiMCP(
     fastapi=app,
-    name="Web Search Tools",
-    description="MCP server providing web search and crawling tools",
+    name="MCP Tools",
+    description="MCP server providing tools",
 )
 mcp.mount_http(app, "/mcp")
 

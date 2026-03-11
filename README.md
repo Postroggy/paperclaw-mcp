@@ -1,4 +1,4 @@
-# Web Search MCP Server
+# MCP Server
 
 基于 FastAPI-MCP 构建的 MCP 服务器，提供 SerpAPI 搜索、FireCrawl 爬虫，以及学术搜索（paper_search）工具。
 

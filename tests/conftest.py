@@ -18,7 +18,7 @@ from src.paper_search.llm import LLMConfig
 def app() -> FastAPI:
     """返回 FastAPI 应用实例 (用于测试)"""
     test_app = FastAPI(
-        title="Web Search MCP Server (Test)",
+        title="MCP Server (Test)",
         version="1.0.0",
         debug=True,
     )
