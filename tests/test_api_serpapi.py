@@ -42,7 +42,7 @@ class TestSerpAPIEndpoint:
 
             assert response.status_code == 200
             mock_stable.assert_called_once_with(
-                query="deep learning", engine="google_scholar"
+                query="deep learning", engine="google_scholar", page=1, limit=10
             )
 
     async def test_serpapi_search_with_realtime_engine(
@@ -58,7 +58,7 @@ class TestSerpAPIEndpoint:
             )
 
             assert response.status_code == 200
-            mock_realtime.assert_called_once_with(query="latest news", engine="bing")
+            mock_realtime.assert_called_once_with(query="latest news", engine="bing", page=1, limit=10)
 
     async def test_serpapi_search_default_engine(
         self, client: AsyncClient, sample_serpapi_response: dict
@@ -292,6 +292,11 @@ class TestSerpAPIEndpoint:
         self, client: AsyncClient, sample_serpapi_response: dict
     ) -> None:
         """测试默认的 page 和 limit 值"""
+        from src.util import stable_search, realtime_search
+        # 清除缓存以确保调用底层函数
+        stable_search.cache_clear()
+        realtime_search.cache_clear()
+
         with patch("src.util.serper_search_util") as mock_search:
             mock_search.return_value = sample_serpapi_response["organic_results"]
 
@@ -304,5 +309,5 @@ class TestSerpAPIEndpoint:
             call_kwargs = mock_search.call_args.kwargs
             # 默认 page=1
             assert call_kwargs.get("page") == 1
-            # 默认 limit=None
-            assert call_kwargs.get("limit") is None
+            # 默认 limit=10 (SerpAPISearchRequest 中定义的默认值)
+            assert call_kwargs.get("limit") == 10

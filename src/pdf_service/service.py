@@ -1,0 +1,639 @@
+"""
+Markdown to PDF Service
+处理 Markdown 转 PDF 的服务，支持非标准 Markdown 语法处理
+"""
+import base64
+import mimetypes
+import re
+import tempfile
+from typing import Optional
+from pathlib import Path
+
+import mistune
+from weasyprint import HTML
+
+# aiohttp 是可选的，用于下载远程图片
+try:
+    import aiohttp
+    AIOHTTP_AVAILABLE = True
+except ImportError:
+    AIOHTTP_AVAILABLE = False
+
+
+class MarkdownToPDFService:
+    """Markdown 转 PDF 服务"""
+
+    def __init__(self):
+        # 初始化 mistune，配置扩展
+        self.markdown = mistune.create_markdown(
+            renderer=None,  # 我们将自定义 HTML 生成
+            plugins=['url', 'strikethrough', 'footnotes', 'table']
+        )
+
+    def preprocess_markdown(self, content: str) -> str:
+        """
+        预处理 Markdown 内容，处理非标准语法
+        参考 Go 代码中的处理逻辑
+        """
+        # 保护表情符号前面的空格（避免被误解析为列表项或代码块）
+        # 将空格转换为 HTML 实体，确保在 PDF 中正确显示
+        content = self._protect_emoji_leading_spaces(content)
+
+        # 1. 处理脚注上标 [^^数字] -> [数字] 或 <sup>[数字]</sup>
+        content = self._replace_footnote_superscript(content)
+
+        # 2. 处理加粗文本 **text** (可能包含换行)
+        content = self._replace_bold_simple(content)
+        content = self._replace_bold_complex(content)
+
+        return content
+
+    def _protect_emoji_leading_spaces(self, content: str) -> str:
+        """保护表情符号前面的空格"""
+        # 使用临时标记，在 HTML 生成后恢复
+        # 将表情前的空格保存为临时标记
+        pattern = r'^(?P<spaces>[ \t]{2,3})(?P<emoji>[\U0001F600-\U0001F64F\U0001F300-\U0001F5FF\U0001F680-\U0001F6FF\U00002600-\U000026FF\U00002700-\U000027BF])'
+
+        lines = content.split('\n')
+        processed_lines = []
+        for line in lines:
+            match = re.match(pattern, line)
+            if match:
+                spaces = match.group('spaces')
+                emoji = match.group('emoji')
+                rest = line[match.end():]
+                # 使用临时标记：[[SPACE:n]] 表示 n 个空格
+                processed_lines.append(f'[[SPACE:{len(spaces)}]]{emoji}{rest}')
+            else:
+                processed_lines.append(line)
+        return '\n'.join(processed_lines)
+
+    def _replace_footnote_superscript(self, content: str) -> str:
+        """处理脚注上标 [^^数字] 格式"""
+        # 匹配所有行首的 [^^数字] 格式的脚注
+        # 确保前面有换行和 <br> 标签
+        re1 = re.compile(r'(?m)(^|\n)([ \t]*)\[\^\^(\d+)\]')
+
+        # 替换为 <br> + [n]，确保换行
+        result1 = re1.sub(
+            lambda m: m.group(1) + m.group(2) + f'<br>[{m.group(3)}]',
+            content
+        )
+
+        # 处理剩余的 [^^数字]（替换为上标）
+        re2 = re.compile(r'(?m)(?<!^)\[\s*(\^\^\d+(?:\s*,\s*\^\^\d+)*)\s*\]')
+
+        result2 = re2.sub(
+            lambda m: self._format_footnote_sup(m.group(0)),
+            result1
+        )
+
+        return result2
+
+    def _format_footnote_sup(self, match: str) -> str:
+        """格式化脚注上标"""
+        # 匹配所有 ^^数字
+        nums = re.findall(r'\^\^(\d+)', match)
+
+        if not nums:
+            return match
+
+        # 每个数字单独生成 [num]，合并在 sup 中
+        nums_str = ''.join([f"[{n}]" for n in nums])
+        return f'<sup class="footnote-sup">{nums_str}</sup>'
+
+    def _replace_bold_simple(self, text: str) -> str:
+        """处理简单的加粗 **text**（不包含换行）"""
+        re_bold = re.compile(r'\*\*([^*\n]+?)\*\*')
+
+        for _ in range(10):  # 限制循环次数
+            new_text = re_bold.sub(
+                lambda m: f"<strong>{m.group(1)}</strong>",
+                text
+            )
+            if new_text == text:
+                break
+            text = new_text
+
+        return text
+
+    def _replace_bold_complex(self, text: str) -> str:
+        """处理复杂的加粗（可能包含换行）"""
+        # 使用 DOTALL 选项让 . 匹配换行
+        re_bold = re.compile(r'\*\*(.*?)\*\*', re.DOTALL)
+
+        for i in range(10):
+            new_text = re_bold.sub(
+                lambda m: f"<strong>{m.group(1)}</strong>" if len(m.group(0)) > 4 else m.group(0),
+                text
+            )
+            if new_text == text:
+                break
+            text = new_text
+
+        return text
+
+    def markdown_to_html(self, markdown_content: str) -> str:
+        """
+        将 Markdown 内容转换为 HTML
+        """
+        # 预处理 Markdown
+        processed_content = self.preprocess_markdown(markdown_content)
+
+        # 使用 mistune 转换
+        html_content = mistune.html(processed_content)
+
+        # 恢复表情前的空格（从临时标记转换为 HTML 实体）
+        html_content = self._restore_emoji_spaces(html_content)
+
+        # 后处理：确保脚注和代码块正确显示
+        html_content = self._post_process_html(html_content)
+
+        return html_content
+
+    def _post_process_html(self, html_content: str) -> str:
+        """后处理 HTML，确保换行和格式正确"""
+
+        # 确保脚注上标前面有换行
+        # 匹配段落结束后的脚注上标
+        html_content = re.sub(
+            r'(</p>\s*)(<sup class="footnote-sup">)',
+            r'\1<br>\2',
+            html_content
+        )
+
+        # 匹配 div 结束后的脚注上标
+        html_content = re.sub(
+            r'(</div>\s*)(<sup class="footnote-sup">)',
+            r'\1<br>\2',
+            html_content
+        )
+
+        # 处理代码中的换行：将连续的空行转换为 br
+        # 匹配两个或多个连续的换行符
+        html_content = re.sub(
+            r'\n\s*\n\s*(?!<)',
+            '<br><br>',
+            html_content
+        )
+
+        return html_content
+
+    def _restore_emoji_spaces(self, html_content: str) -> str:
+        """恢复表情符号前面的空格（将临时标记转换为 HTML 实体）"""
+        # 匹配临时标记 [[SPACE:n]] 并替换为 br + &nbsp;
+        pattern = r'\[\[SPACE:(\d+)\]\]'
+
+        def replace_func(m):
+            count = int(m.group(1))
+            # 添加 br 标签确保换行，然后是 n 个 &nbsp;
+            return '<br>' + '&nbsp;' * count
+
+        return re.sub(pattern, replace_func, html_content)
+
+    def generate_full_html(self, content: str, title: str = "Document") -> str:
+        """
+        生成完整的 HTML 页面，包含样式和 MathJax
+        参考 Go 代码中的 GenerateFullHTMLWithMathJax
+        """
+        return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{title}</title>
+    <script>
+        window.MathJax = {{
+            tex: {{
+                inlineMath: [['$', '$'], ['\\\\(', '\\\\)']],
+                displayMath: [['$$', '$$'], ['\\\\[', '\\\\]']],
+                processEscapes: true,
+                processEnvironments: true,
+                autoload: {{
+                    color: [],
+                    colorv2: ['color'],
+                    bbox: ['bbox'],
+                    cancel: ['cancel', 'bcancel', 'xcancel', 'cancelto'],
+                    enclose: ['enclose']
+                }}
+            }},
+            svg: {{
+                fontCache: 'global'
+            }},
+            startup: {{
+                ready: function() {{
+                    MathJax.startup.defaultReady();
+                    MathJax.startup.promise.then(() => {{
+                        console.log('MathJax 已准备就绪');
+                        if (MathJax.typesetPromise) {{
+                            MathJax.typesetPromise().then(() => {{
+                                console.log('所有数学公式已渲染');
+                            }}).catch(err => {{
+                                console.error('MathJax 渲染错误:', err);
+                            }});
+                        }}
+                    }}).catch(err => {{
+                        console.error('MathJax 启动失败:', err);
+                    }});
+                }}
+            }},
+            options: {{
+                skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            }}
+        }};
+    </script>
+    <script type="text/javascript" id="MathJax-script" async
+        src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js">
+    </script>
+    <style>
+        @page {{
+            size: A4;
+            margin: 0.4in;
+        }}
+
+        body {{
+            font-family: "Noto Sans SC", "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "EmojiOne Color", "Microsoft YaHei", "SimHei", Arial, sans-serif;
+            line-height: 1.6;
+            margin: 0 auto;
+            padding: 15px;
+            color: #333;
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 16px;
+            background-color: white;
+        }}
+
+        sup {{
+            font-size: 0.75em;
+            vertical-align: super;
+            line-height: 0;
+            position: relative;
+            top: -0.4em;
+        }}
+
+        sub {{
+            font-size: 0.75em;
+            vertical-align: sub;
+            line-height: 0;
+            position: relative;
+            bottom: -0.25em;
+        }}
+
+        .a4-content {{
+            width: 100%;
+        }}
+
+        .footnote-sup {{
+            font-size: 0.7em;
+            vertical-align: super;
+            line-height: 0;
+            position: relative;
+            top: -0.3em;
+            color: #0066cc;
+            font-weight: normal;
+            text-decoration: none;
+            margin: 0 0.1em;
+            padding: 0 0.05em;
+        }}
+
+        @media print {{
+            .footnote-sup {{
+                font-size: 0.65em;
+                color: #333;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }}
+        }}
+
+        .footnote-sup:hover {{
+            text-decoration: underline;
+            cursor: pointer;
+        }}
+
+        .table-container {{
+            width: 100%;
+            margin: 10px 0;
+            background-color: #fff;
+            border: none;
+            overflow-x: auto;
+        }}
+
+        table {{
+            border-collapse: collapse;
+            width: 100%;
+            margin-bottom: 10px;
+            table-layout: auto;
+            font-size: 12px;
+        }}
+
+        th, td {{
+            border: 0.5px solid #d0d0d0;
+            padding: 4px 6px;
+            text-align: left;
+            vertical-align: top;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            word-break: break-all;
+            position: relative;
+        }}
+
+        th {{
+            background-color: #f0f2f5;
+            font-weight: 700;
+            color: #111;
+            border-bottom: 1px solid #999;
+        }}
+
+        td .footnote-sup,
+        th .footnote-sup {{
+            font-size: 0.6em;
+            top: -0.2em;
+        }}
+
+        tbody tr:nth-child(even) {{
+            background-color: #fcfcfc;
+        }}
+
+        @media print {{
+            body {{ margin: 0; padding: 0; }}
+            .table-container {{ box-shadow: none; }}
+            table {{ page-break-inside: avoid; }}
+            tr {{ page-break-inside: avoid; }}
+            th {{ color: #000; background-color: #eee !important; -webkit-print-color-adjust: exact; }}
+            table tr th:first-child,
+            table tr td:first-child {{
+                background-color: #f7f9fc !important;
+                -webkit-print-color-adjust: exact;
+                font-weight: 600;
+            }}
+        }}
+
+        h1, h2, h3 {{
+            color: #222;
+            margin-top: 15px;
+            margin-bottom: 8px;
+        }}
+
+        h1 {{
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+            font-size: 1.4em;
+        }}
+
+        p {{
+            margin-top: 8px;
+            margin-bottom: 8px;
+            line-height: 1.6;
+        }}
+
+        /* 强制包含表情的行换行 */
+        .a4-content {{
+            display: block;
+        }}
+
+        /* 确保行首内容正确显示 */
+        .a4-content > p {{
+            white-space: pre-wrap;
+            text-indent: 0;
+        }}
+
+        /* 脚注前面强制换行 */
+        .footnote-sup {{
+            display: inline-block;
+        }}
+
+        /* 脚注在段落开头时，前面添加换行 */
+        p:first-child > .footnote-sup:first-child,
+        p > .footnote-sup:first-child {{
+            display: inline-block;
+            margin-left: 0;
+        }}
+
+        .footnote-sup:empty {{
+            display: none;
+        }}
+
+        /* 代码块样式 */
+        pre {{
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-x: auto;
+            background: #f4f4f4;
+            padding: 8px;
+            border-radius: 3px;
+        }}
+
+        img {{
+            max-width: 100%;
+            display: block;
+            margin: 10px auto;
+        }}
+
+        blockquote {{
+            border-left: 3px solid #ccc;
+            padding-left: 10px;
+            color: #666;
+        }}
+
+        code {{
+            background: #f4f4f4;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: Consolas, monospace;
+        }}
+
+        pre code {{
+            display: block;
+            padding: 8px;
+            overflow-x: auto;
+        }}
+
+        h1 .footnote-sup,
+        h2 .footnote-sup,
+        h3 .footnote-sup {{
+            font-size: 0.6em;
+            top: -0.5em;
+            color: #666;
+        }}
+    </style>
+</head>
+<body>
+    <div class="a4-content">
+        {content}
+    </div>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {{
+        console.log('开始自动缩放表格...');
+
+        const tables = document.querySelectorAll('table');
+
+        tables.forEach(table => {{
+            // 包裹容器
+            if (!table.parentElement.classList.contains('table-container')) {{
+                const container = document.createElement('div');
+                container.className = 'table-container';
+                table.parentNode.insertBefore(container, table);
+                container.appendChild(table);
+            }}
+
+            // 获取列数
+            let colCount = 0;
+            if (table.rows.length > 0) {{
+                colCount = Array.from(table.rows[0].cells).length;
+            }}
+
+            if (colCount === 0) return;
+
+            // 核心缩放算法
+            let fontSize = 12;
+            let padding = 6;
+
+            if (colCount <= 4) {{
+                fontSize = 12;
+                padding = 8;
+                table.style.tableLayout = 'auto';
+            }} else if (colCount <= 8) {{
+                fontSize = 11;
+                padding = 5;
+                table.style.tableLayout = 'auto';
+            }} else if (colCount <= 12) {{
+                fontSize = 10;
+                padding = 3;
+                table.style.tableLayout = 'fixed';
+            }} else if (colCount <= 16) {{
+                fontSize = 9;
+                padding = 2;
+                table.style.tableLayout = 'fixed';
+            }} else {{
+                fontSize = Math.max(6, 9 - (colCount - 16) * 0.3);
+                padding = 1;
+                table.style.tableLayout = 'fixed';
+            }}
+
+            // 应用样式
+            table.style.fontSize = fontSize + 'px';
+            const cells = table.querySelectorAll('th, td');
+            cells.forEach(cell => {{
+                cell.style.padding = padding + 'px ' + (padding/2) + 'px';
+
+                if (cell.tagName === 'TH') {{
+                    cell.style.fontSize = (fontSize + 1) + 'px';
+                }}
+            }});
+
+            if (colCount > 20) {{
+                const scaleFactor = 20 / colCount;
+                const finalScale = Math.max(0.6, scaleFactor);
+                table.style.transform = 'scale(' + finalScale + ')';
+                table.style.transformOrigin = 'top left';
+                table.style.width = (100 / finalScale) + '%';
+                table.style.marginBottom = '-' + (100 * (1 - finalScale)) + 'px';
+            }}
+
+            console.log('表格列数:', colCount, '应用字体:', fontSize + 'px');
+        }});
+    }});
+</script>
+</body>
+</html>"""
+
+    async def inline_images(self, html_content: str, base_dir: Optional[str] = None) -> str:
+        """
+        内联图片（转换为 base64）
+        支持 HTTP/HTTPS URL 和本地路径
+        """
+        re_img = re.compile(r'(<img\s[^>]*src\s*=\s*["\']?)([^"\'\s>]+)(["\'\s>])')
+
+        async def replace_image(match):
+            prefix = match.group(1)
+            src = match.group(2)
+            suffix = match.group(3)
+
+            # 已内联的跳过
+            if src.startswith('data:'):
+                return match.group(0)
+
+            try:
+                if src.startswith(('http://', 'https://')):
+                    # 下载远程图片（需要 aiohttp）
+                    if not AIOHTTP_AVAILABLE:
+                        # aiohttp 未安装，跳过远程图片下载
+                        return match.group(0)
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+                        async with session.get(src) as resp:
+                            if resp.status == 200:
+                                data = await resp.read()
+                                mime_type = resp.headers.get('Content-Type', '')
+                                if not mime_type:
+                                    # 使用 mimetypes 推断
+                                    ext = Path(src).suffix
+                                    mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
+                                b64 = base64.b64encode(data).decode('utf-8')
+                                return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                else:
+                    # 本地图片
+                    img_path = Path(src)
+                    if base_dir and not img_path.is_absolute():
+                        img_path = Path(base_dir) / src
+
+                    if img_path.exists():
+                        data = img_path.read_bytes()
+                        # 使用 mimetypes 推断
+                        ext = img_path.suffix
+                        mime_type = mimetypes.guess_type(str(img_path))[0] or 'image/jpeg'
+                        b64 = base64.b64encode(data).decode('utf-8')
+                        return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+            except Exception as e:
+                print(f"图片处理失败 {src}: {e}")
+
+            return match.group(0)
+
+        # 需要异步处理
+        matches = list(re_img.finditer(html_content))
+        for match in reversed(matches):  # 从后往前替换，避免位置问题
+            replacement = await replace_image(match)
+            html_content = html_content[:match.start()] + replacement + html_content[match.end():]
+
+        return html_content
+
+    async def convert_to_pdf(
+        self,
+        markdown_content: str,
+        title: str = "Document"
+    ) -> bytes:
+        """
+        将 Markdown 内容转换为 PDF
+        """
+        # 1. Markdown 转 HTML
+        html_content = self.markdown_to_html(markdown_content)
+
+        # 2. 生成完整 HTML（带样式和 MathJax）
+        full_html = self.generate_full_html(html_content, title)
+
+        # 3. 内联图片
+        full_html = await self.inline_images(full_html)
+
+        # 4. 使用 weasyprint 转换为 PDF
+        # 创建临时文件
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False) as f:
+            f.write(full_html)
+            html_file = f.name
+
+        try:
+            # 使用 weasyprint 生成 PDF
+            pdf_bytes = HTML(filename=html_file).write_pdf(
+                stylesheets=None,
+                presentational_hints=True
+            )
+            return pdf_bytes
+        finally:
+            # 清理临时文件
+            Path(html_file).unlink(missing_ok=True)
+
+    @staticmethod
+    def is_markdown_file(filename: str) -> bool:
+        """检查文件名是否以 .md 结尾"""
+        return filename.lower().endswith('.md')

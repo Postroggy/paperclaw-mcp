@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import httpx
 from urllib.parse import quote
+
+import httpx
 
 from ..config import Settings
 from ..http_client import HTTPClient

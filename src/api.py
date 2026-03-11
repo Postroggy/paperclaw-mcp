@@ -1,9 +1,16 @@
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from src.common import load_env_file
 from src.config import Config
+from src.exceptions import (
+    FeatureDisabledError,
+    PaperSearchError,
+    PatentSearchError,
+    SerpAPIError,
+    ValidationError,
+)
 from src.logger import logger
 from src.model import (
     FireCrawlRequest,
@@ -68,18 +75,16 @@ DEFAULT_PATENT_SEARCH_PLATFORMS = [
 )
 async def serpapi_search(request: SerpAPISearchRequest):
     logger.info(f"向 Search 发送请求: {request.model_dump()}")
-    try:
-        if request.engine in Config.STABLE_ENGINE:
-            return await stable_search(
-                query=request.q, engine=request.engine, page=request.page, limit=request.limit
-            )
-        else:
-            return await realtime_search(
-                query=request.q, engine=request.engine, page=request.page, limit=request.limit
-            )
-    except Exception as e:
-        logger.error(f"SerpAPI 搜索失败: {e}")
-        raise HTTPException(status_code=500, detail=f"SerpAPI 搜索失败: {e}")
+    if request.engine in Config.STABLE_ENGINE:
+        return await stable_search(
+            query=request.q,
+            engine=request.engine,
+            page=request.page,
+            limit=request.limit,
+        )
+    return await realtime_search(
+        query=request.q, engine=request.engine, page=request.page, limit=request.limit
+    )
 
 
 @router.post(
@@ -107,11 +112,7 @@ async def serpapi_search(request: SerpAPISearchRequest):
 )
 async def firecrawl_crawl(request: FireCrawlRequest):
     logger.info(f"向 Crawl 发送请求: {request.model_dump()}")
-    try:
-        return await firecrawl_scrape_util(url=request.url, parse_pdf=request.parse_pdf)
-    except Exception as e:
-        logger.error(f"Crawl 抓取失败: {e}")
-        raise HTTPException(status_code=500, detail=f"Firecrawl 抓取失败: {e}")
+    return await firecrawl_scrape_util(url=request.url, parse_pdf=request.parse_pdf)
 
 
 @router.post(
@@ -146,62 +147,53 @@ async def firecrawl_crawl(request: FireCrawlRequest):
     """,
 )
 async def paper_search(request: PaperSearchRequest):
-    try:
-        load_env_file(".env")
-        settings = Settings.from_env()
+    load_env_file(".env")
+    settings = Settings.from_env()
 
-        q_norm = (request.q or "").strip()
-        if settings.query_max_chars > 0 and len(q_norm) > int(settings.query_max_chars):
-            raise HTTPException(
-                status_code=400,
-                detail=f"q too long: {len(q_norm)} > max {int(settings.query_max_chars)} chars",
-            )
-
-        platforms = [p.strip() for p in (request.platforms or []) if (p or "").strip()]
-        if not platforms:
-            platforms = (
-                DEFAULT_PAPER_SEARCH_PLATFORMS[: int(settings.platforms_max)]
-                if settings.platforms_max > 0
-                else DEFAULT_PAPER_SEARCH_PLATFORMS
-            )
-
-        # Dedupe platforms (preserve order), so the max limit is applied to unique platforms.
-        seen: set[str] = set()
-        platforms_deduped: list[str] = []
-        for p in platforms:
-            key = "".join(ch for ch in (p or "").casefold() if ch.isalnum())
-            if not key or key in seen:
-                continue
-            platforms_deduped.append(p)
-            seen.add(key)
-        platforms = platforms_deduped
-
-        if settings.platforms_max > 0 and len(platforms) > int(settings.platforms_max):
-            raise HTTPException(
-                status_code=400,
-                detail=f"too many platforms: {len(platforms)} > max {int(settings.platforms_max)}",
-            )
-
-        logger.info(
-            "向 PaperSearch 发送请求: q_len={} platforms_n={} final_limit={} summary_enabled={}",
-            len(q_norm),
-            len(platforms),
-            request.final_limit,
-            request.summary_enabled,
+    q_norm = (request.q or "").strip()
+    if settings.query_max_chars > 0 and len(q_norm) > int(settings.query_max_chars):
+        raise ValidationError(
+            detail=f"q too long: {len(q_norm)} > max {int(settings.query_max_chars)} chars"
         )
-        result_json = await paper_search_search_papers(
-            query=request.q,
-            platforms=platforms,
-            final_limit=request.final_limit,
-            summary_enabled=request.summary_enabled,
+
+    platforms = [p.strip() for p in (request.platforms or []) if (p or "").strip()]
+    if not platforms:
+        platforms = (
+            DEFAULT_PAPER_SEARCH_PLATFORMS[: int(settings.platforms_max)]
+            if settings.platforms_max > 0
+            else DEFAULT_PAPER_SEARCH_PLATFORMS
         )
-        return json.loads(result_json)
-    except ValueError as e:
-        logger.error(f"PaperSearch 参数错误: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        logger.error(f"PaperSearch 搜索失败: {e}")
-        raise HTTPException(status_code=500, detail=f"PaperSearch 搜索失败: {e}")
+
+    # Dedupe platforms (preserve order), so the max limit is applied to unique platforms.
+    seen: set[str] = set()
+    platforms_deduped: list[str] = []
+    for p in platforms:
+        key = "".join(ch for ch in (p or "").casefold() if ch.isalnum())
+        if not key or key in seen:
+            continue
+        platforms_deduped.append(p)
+        seen.add(key)
+    platforms = platforms_deduped
+
+    if settings.platforms_max > 0 and len(platforms) > int(settings.platforms_max):
+        raise ValidationError(
+            detail=f"too many platforms: {len(platforms)} > max {int(settings.platforms_max)}"
+        )
+
+    logger.info(
+        "向 PaperSearch 发送请求: q_len={} platforms_n={} final_limit={} summary_enabled={}",
+        len(q_norm),
+        len(platforms),
+        request.final_limit,
+        request.summary_enabled,
+    )
+    result_json = await paper_search_search_papers(
+        query=request.q,
+        platforms=platforms,
+        final_limit=request.final_limit,
+        summary_enabled=request.summary_enabled,
+    )
+    return json.loads(result_json)
 
 
 @router.post(
@@ -238,29 +230,23 @@ async def paper_search(request: PaperSearchRequest):
 )
 async def patent_search(request: PatentSearchRequest):
     """专利搜索 API"""
-    try:
-        if not Config.PATENTSEARCH_ENABLED:
-            raise HTTPException(status_code=503, detail="专利搜索功能未启用")
+    if not Config.PATENTSEARCH_ENABLED:
+        raise FeatureDisabledError(feature="专利搜索功能")
 
-        logger.info(
-            "向 PatentSearch 发送请求: query_len={} platforms={} limit={} rerank={} summary={}",
-            len(request.query),
-            request.platforms,
-            request.limit,
-            request.enable_rerank,
-            request.enable_summary,
-        )
+    logger.info(
+        "向 PatentSearch 发送请求: query_len={} platforms={} limit={} rerank={} summary={}",
+        len(request.query),
+        request.platforms,
+        request.limit,
+        request.enable_rerank,
+        request.enable_summary,
+    )
 
-        results = await search_patents(
-            query=request.query,
-            platforms=request.platforms,
-            limit=request.limit,
-            enable_rerank=request.enable_rerank,
-            enable_summary=request.enable_summary,
-        )
-        return results
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.exception("专利搜索失败")
-        raise HTTPException(status_code=500, detail=f"专利搜索失败: {e}")
+    results = await search_patents(
+        query=request.query,
+        platforms=request.platforms,
+        limit=request.limit,
+        enable_rerank=request.enable_rerank,
+        enable_summary=request.enable_summary,
+    )
+    return results

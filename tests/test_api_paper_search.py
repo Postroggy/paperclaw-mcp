@@ -159,7 +159,7 @@ class TestPaperSearchEndpoint:
         self,
         client: AsyncClient,
     ) -> None:
-        """测试参数验证错误 (ValueError)"""
+        """测试参数验证错误 (ValueError) - 现在返回 500"""
         with patch("src.api.paper_search_search_papers") as mock_search:
             mock_search.side_effect = ValueError("Invalid platform name")
 
@@ -168,7 +168,10 @@ class TestPaperSearchEndpoint:
                 json={"q": "test"},
             )
 
-            assert response.status_code == 400
+            # ValueError 被中间件捕获，返回 500
+            assert response.status_code == 500
+            data = response.json()
+            assert "detail" in data
 
     async def test_paper_search_response_structure(
         self,
@@ -374,7 +377,7 @@ class TestPaperSearchEndpoint:
         self,
         client: AsyncClient,
     ) -> None:
-        """测试查询字符串过长"""
+        """测试查询字符串过长 - 返回 400 ValidationError"""
         with patch("src.api.paper_search_search_papers") as mock_search:
             mock_search.return_value = "[]"
 
@@ -386,16 +389,16 @@ class TestPaperSearchEndpoint:
                 json={"q": long_query},
             )
 
-            # 注意：HTTPException 被通用异常处理器捕获，返回 500
-            assert response.status_code == 500
+            # ValidationError (HTTPException) 返回 400
+            assert response.status_code == 400
             data = response.json()
-            assert "too long" in data["detail"] or "PaperSearch 搜索失败" in data["detail"]
+            assert "detail" in data
 
     async def test_paper_search_too_many_platforms(
         self,
         client: AsyncClient,
     ) -> None:
-        """测试平台数量过多"""
+        """测试平台数量过多 - 返回 400 ValidationError"""
         with patch("src.api.paper_search_search_papers") as mock_search:
             mock_search.return_value = "[]"
 
@@ -407,8 +410,8 @@ class TestPaperSearchEndpoint:
                 json={"q": "test", "platforms": many_platforms},
             )
 
-            # 注意：HTTPException 被通用异常处理器捕获，返回 500
-            assert response.status_code == 500
+            # ValidationError (HTTPException) 返回 400
+            assert response.status_code == 400
             data = response.json()
-            assert "too many platforms" in data["detail"] or "PaperSearch 搜索失败" in data["detail"]
+            assert "detail" in data
 

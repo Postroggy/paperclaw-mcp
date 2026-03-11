@@ -393,8 +393,8 @@ class TestPatentSearchEndpoint:
             call_kwargs = mock_search.call_args.kwargs
             # 验证默认值
             assert call_kwargs["limit"] == 10
-            assert call_kwargs["enable_rerank"] is True
-            assert call_kwargs["enable_summary"] is True
+            assert call_kwargs["enable_rerank"] is False
+            assert call_kwargs["enable_summary"] is False
 
     async def test_patent_search_service_disabled(
         self,
