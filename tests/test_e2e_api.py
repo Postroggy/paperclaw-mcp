@@ -167,8 +167,8 @@ class TestE2EPaperSearch:
             },
         )
 
-        # 应该返回 400 或 500 错误（验证被拒绝）
-        assert response.status_code in [400, 500]
+        # 应该返回 400 错误（ValidationError）
+        assert response.status_code == 400
         # 验证错误消息包含 "too long" 或 "max"
         error_msg = response.text
         assert "too long" in error_msg.lower() or "max" in error_msg.lower() or "512" in error_msg
@@ -286,7 +286,8 @@ class TestE2ERealUrls:
         )
 
         # 社交媒体可能返回错误，但不应该导致服务器崩溃
-        assert response.status_code in [200, 500, 503]
+        # 200: 成功, 500: 服务器错误, 502: 外部服务错误, 503: 服务不可用
+        assert response.status_code in [200, 500, 502, 503]
 
     @pytest.mark.asyncio
     async def test_firecrawl_pdf_urls(self, client: AsyncClient) -> None:

@@ -10,6 +10,7 @@ from firecrawl import AsyncFirecrawl
 from firecrawl.v2.types import PDFParser
 
 from src.config import Config
+from src.exceptions import FireCrawlError, SerpAPIError
 from src.logger import logger
 from src.model import FireCrawlSuccessResponse
 
@@ -337,9 +338,13 @@ async def search_server(
 ):
     """搜索服务"""
     if Config.SEARCH_ENABLE == "SERPAPI":
-        return await serpapi_search_util(query=query, engine=engine, page=page, limit=limit)
+        return await serpapi_search_util(
+            query=query, engine=engine, page=page, limit=limit
+        )
     elif Config.SEARCH_ENABLE == "SERPER":
-        return await serper_search_util(query=query, engine=engine, page=page, limit=limit)
+        return await serper_search_util(
+            query=query, engine=engine, page=page, limit=limit
+        )
     else:
         logger.error(f"Not Suppor Search: {Config.SEARCH_ENABLE}")
         return {}
@@ -376,47 +381,53 @@ async def serpapi_search_util(
     api_key = SERPAPI_API_KEYS[0]
     for page_offset in range(pages_to_fetch):
         actual_page = page + page_offset
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(60.0, connect=5.0)
+        ) as client:
             params = {"q": query, "engine": engine}
             # 根据引擎类型设置分页参数
             params.update(_get_pagination_params(engine, actual_page, results_per_page))
 
-        # 如果查询包含中文，添加中国地区参数
-        if contains_chinese(query):
-            params.update(
-                {
-                    "location_requested": "China",
-                    "location_used": "China",
-                    "google_domain": "google.com",
-                    "hl": "zh-cn",
-                    "gl": "cn",
-                }
+            # 如果查询包含中文，添加中国地区参数
+            if contains_chinese(query):
+                params.update(
+                    {
+                        "location_requested": "China",
+                        "location_used": "China",
+                        "google_domain": "google.com",
+                        "hl": "zh-cn",
+                        "gl": "cn",
+                    }
+                )
+
+            logger.info(
+                f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'} {params}"
             )
+            params["api_key"] = api_key
+            response = await client.get(
+                Config.SERPAPI_SERVER + "/search", params=params
+            )
+            if response.status_code == 200:
+                result = await response.json()
+                page_results = result.get("organic_results", [])
+                all_results.extend(page_results)
 
-        logger.info(
-            f"正在使用 SerpAPI 搜索: {Config.SERPAPI_SERVER + '/search'} {params}"
-        )
-        params["api_key"] = api_key
-        response = await client.get(
-            Config.SERPAPI_SERVER + "/search", params=params
-        )
-        if response.status_code == 200:
-            result = response.json()
-            page_results = result.get("organic_results", [])
-            all_results.extend(page_results)
+                # 如果已经获取足够结果或当前页结果为空，停止翻页
+                if limit and len(all_results) >= limit:
+                    return all_results[:limit]
+                if not page_results:
+                    return all_results
 
-            # 如果已经获取足够结果或当前页结果为空，停止翻页
-            if limit and len(all_results) >= limit:
-                return all_results[:limit]
-            if not page_results:
-                return all_results
-            
-        else:
-            logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
+            else:
+                logger.error(f"SerpAPI 错误: {response.status_code} - {response.text}")
+                raise SerpAPIError(detail=f"HTTP {response.status_code}")
 
+    # 如果成功获取了结果，返回它们
+    if all_results:
+        return all_results
 
     logger.error("SerpAPI KEYS EMPTY")
-    raise Exception("SerpAPI Error")
+    raise SerpAPIError(detail="无可用服务")
 
 
 async def serper_search_util(
@@ -450,7 +461,9 @@ async def serper_search_util(
     api_key = SERPER_API_KEYS
     for page_offset in range(pages_to_fetch):
         actual_page = page + page_offset
-        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(60.0, connect=5.0)
+        ) as client:
             url_path = ENGINE_MAPS.get(engine)
             if not url_path:
                 logger.warning(f"New Engine For Serper: {engine}")
@@ -484,7 +497,7 @@ async def serper_search_util(
                     return all_results[:limit]
                 if not page_results:
                     return all_results
-                
+
             else:
                 logger.error(f"Serper 错误: {response.status_code} - {response.text}")
 
@@ -494,7 +507,7 @@ async def serper_search_util(
 @alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
 async def firecrawl_scrape_util(
     url: str,
-    parse_pdf: bool = False,
+    parse_pdf: bool = True,
 ) -> FireCrawlSuccessResponse:
     """
     使用 Firecrawl 爬取 URL 内容
@@ -563,10 +576,10 @@ async def firecrawl_scrape_util(
                     )
 
     if not firecrawl_configs:
-        raise Exception("No Firecrawl server configured")
+        raise FireCrawlError(detail="配置异常")
 
     # ========== 尝试各个配置 ==========
-    last_error = "No Firecrawl Server"
+    custom_msg = "服务异常"
 
     for config_obj in firecrawl_configs:
         for api_key in config_obj.api_keys:
@@ -631,9 +644,17 @@ async def firecrawl_scrape_util(
                 #     remove_key_from_global(api_key)
                 #     continue
 
-                last_error = error_msg
-                logger.error(f"FireCrawl[{config_obj.api_url}] 网络错误: {last_error}")
+                if "DNS resolution failed for hostname" in error_msg:
+                    custom_msg = "地址异常"
+                elif "File size exceeds" in error_msg:
+                    file_size = (
+                        error_msg.split("File size exceeds")[-1]
+                        .split(". Firecrawl ")[0]
+                        .strip()
+                    )
+                    custom_msg = f"文件大小超限制 {file_size}"
+                logger.error(f"FireCrawl[{config_obj.api_url}] 网络错误: {error_msg}")
                 continue
 
     # 所有配置都失败
-    raise Exception(last_error)
+    raise FireCrawlError(detail=custom_msg)

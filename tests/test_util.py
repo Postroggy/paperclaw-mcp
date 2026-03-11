@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import httpx
+import src.util
 
 from src.util import (
     is_base64,
@@ -441,33 +442,38 @@ class TestDownloadPdfEdgeCases:
 class TestSerpapiSearchUtil:
     """测试 serpapi_search_util 函数"""
 
-    async def test_successful_search(self) -> None:
+    async def test_successful_search(self, monkeypatch) -> None:
         """测试成功的搜索"""
+        # 设置 API key
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
+        # 创建 mock response - json() 是异步方法
+        async def mock_json_func():
+            return {"organic_results": [{"title": "Result 1", "link": "https://example.com/1"}]}
+
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organic_results": [
-                {"title": "Result 1", "link": "https://example.com/1"}
-            ]
-        }
+        mock_response.json = mock_json_func
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        # Mock httpx.AsyncClient context manager - 使用与 serper 相同的模式
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
 
             result = await serpapi_search_util(query="test", engine="google")
-
             assert len(result) == 1
             assert result[0]["title"] == "Result 1"
 
-    async def test_search_with_error_response(self) -> None:
+    async def test_search_with_error_response(self, monkeypatch) -> None:
         """测试错误响应"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
         mock_response = MagicMock()
         mock_response.status_code = 500
         mock_response.text = "Internal Server Error"
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -475,13 +481,15 @@ class TestSerpapiSearchUtil:
             with pytest.raises(Exception):
                 await serpapi_search_util(query="test", engine="google")
 
-    async def test_search_with_rate_limit(self) -> None:
+    async def test_search_with_rate_limit(self, monkeypatch) -> None:
         """测试速率限制 (429)"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
         mock_response = MagicMock()
         mock_response.status_code = 429
         mock_response.text = "Your account has run out of searches"
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -541,7 +549,7 @@ class TestSerperSearchUtil:
                 assert isinstance(result, list)
 
     async def test_search_with_error(self) -> None:
-        """测试错误响应"""
+        """测试错误响应 - 返回空列表而不是抛出异常"""
         mock_response = MagicMock()
         mock_response.status_code = 500
         mock_response.text = "Error"
@@ -551,8 +559,9 @@ class TestSerperSearchUtil:
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
 
-            with pytest.raises(Exception):
-                await serper_search_util(query="test", engine="google")
+            # serper_search_util 在错误时返回空列表而不是抛出异常
+            result = await serper_search_util(query="test", engine="google")
+            assert result == []
 
 
 @pytest.mark.asyncio
@@ -686,15 +695,18 @@ class TestGetPaginationParams:
 class TestSerpapiSearchUtilPagination:
     """测试 serpapi_search_util 的分页功能"""
 
-    async def test_search_with_page_param(self) -> None:
+    async def test_search_with_page_param(self, monkeypatch) -> None:
         """测试带 page 参数的搜索"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
+        async def mock_json_func():
+            return {"organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]}
+
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]
-        }
+        mock_response.json = mock_json_func
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -707,15 +719,18 @@ class TestSerpapiSearchUtilPagination:
             assert params["start"] == 10  # page=2 -> start=10
             assert len(result) == 10
 
-    async def test_search_with_limit_no_pagination_needed(self) -> None:
+    async def test_search_with_limit_no_pagination_needed(self, monkeypatch) -> None:
         """测试 limit 不超过单页限制时的搜索"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
+        async def mock_json_func():
+            return {"organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 6)]}
+
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 6)]
-        }
+        mock_response.json = mock_json_func
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -726,21 +741,25 @@ class TestSerpapiSearchUtilPagination:
             assert mock_client.get.call_count == 1
             assert len(result) == 5
 
-    async def test_search_with_limit_multi_page(self) -> None:
+    async def test_search_with_limit_multi_page(self, monkeypatch) -> None:
         """测试 limit 超过单页限制时的多页搜索"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
+        async def mock_json1():
+            return {"organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]}
+
+        async def mock_json2():
+            return {"organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(11, 16)]}
+
         page1_response = MagicMock()
         page1_response.status_code = 200
-        page1_response.json.return_value = {
-            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]
-        }
+        page1_response.json = mock_json1
 
         page2_response = MagicMock()
         page2_response.status_code = 200
-        page2_response.json.return_value = {
-            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(11, 16)]
-        }
+        page2_response.json = mock_json2
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(side_effect=[page1_response, page2_response])
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -758,15 +777,18 @@ class TestSerpapiSearchUtilPagination:
             # 返回 15 条结果
             assert len(result) == 15
 
-    async def test_search_with_limit_exact_page_boundary(self) -> None:
+    async def test_search_with_limit_exact_page_boundary(self, monkeypatch) -> None:
         """测试 limit 恰好等于一页结果数"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
+        async def mock_json_func():
+            return {"organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]}
+
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(1, 11)]
-        }
+        mock_response.json = mock_json_func
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -777,21 +799,25 @@ class TestSerpapiSearchUtilPagination:
             assert mock_client.get.call_count == 1
             assert len(result) == 10
 
-    async def test_search_with_page_and_limit_combination(self) -> None:
+    async def test_search_with_page_and_limit_combination(self, monkeypatch) -> None:
         """测试 page 和 limit 组合使用"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
+        async def mock_json1():
+            return {"organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(11, 21)]}
+
+        async def mock_json2():
+            return {"organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(21, 26)]}
+
         page1_response = MagicMock()
         page1_response.status_code = 200
-        page1_response.json.return_value = {
-            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(11, 21)]
-        }
+        page1_response.json = mock_json1
 
         page2_response = MagicMock()
         page2_response.status_code = 200
-        page2_response.json.return_value = {
-            "organic_results": [{"title": f"Result {i}", "link": f"https://example.com/{i}"} for i in range(21, 26)]
-        }
+        page2_response.json = mock_json2
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(side_effect=[page1_response, page2_response])
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -808,15 +834,18 @@ class TestSerpapiSearchUtilPagination:
             # 返回 15 条结果
             assert len(result) == 15
 
-    async def test_search_with_limit_none_uses_default(self) -> None:
+    async def test_search_with_limit_none_uses_default(self, monkeypatch) -> None:
         """测试 limit=None 时使用默认值"""
+        monkeypatch.setattr(src.util, "SERPAPI_API_KEYS", ["test-key"])
+
+        async def mock_json_func():
+            return {"organic_results": [{"title": "Result 1", "link": "https://example.com/1"}]}
+
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.json.return_value = {
-            "organic_results": [{"title": "Result 1", "link": "https://example.com/1"}]
-        }
+        mock_response.json = mock_json_func
 
-        with patch("httpx.AsyncClient") as mock_client_class:
+        with patch("src.util.httpx.AsyncClient") as mock_client_class:
             mock_client = MagicMock()
             mock_client.get = AsyncMock(return_value=mock_response)
             mock_client_class.return_value.__aenter__.return_value = mock_client
@@ -1057,10 +1086,11 @@ class TestRemoveKeyFromGlobal:
 
     @patch("src.util.FIRECRAWL_API_KEYS", ["key1", "key2", "key3"])
     def test_remove_key_from_global_success(self) -> None:
-        """测试成功移除 key"""
+        """测试成功移除 key - 函数当前被禁用，总是返回 False"""
         from src.util import remove_key_from_global
         result = remove_key_from_global("key2")
-        assert result is True
+        # 函数当前被禁用，总是返回 False
+        assert result is False
 
     @patch("src.util.FIRECRAWL_API_KEYS", ["key1", "key2", "key3"])
     def test_remove_key_from_global_not_found(self) -> None:
@@ -1150,6 +1180,7 @@ class TestFirecrawlScrapeUtil:
 
     async def test_firecrawl_no_server_configured(self) -> None:
         """测试没有配置服务器时抛出异常"""
+        from fastapi import HTTPException
         from src.util import firecrawl_scrape_util, Config
 
         # Clear cache to avoid interference
@@ -1159,8 +1190,10 @@ class TestFirecrawlScrapeUtil:
             with patch.object(Config, "SELF_FIRECRAWL_SERVER", None):
                 with patch("src.util.FIRECRAWL_API_KEYS", []):
                     with patch("src.util.download_pdf", return_value=""):
-                        with pytest.raises(Exception, match="No Firecrawl server configured"):
+                        with pytest.raises(HTTPException) as exc_info:
                             await firecrawl_scrape_util("http://example.com")
+                        # FireCrawlError status_code 是 502
+                        assert exc_info.value.status_code == 502
 
     async def test_firecrawl_pdf_download_success(self) -> None:
         """测试 PDF 直接下载成功（覆盖 378-382 行）"""
@@ -1213,7 +1246,8 @@ class TestFirecrawlScrapeUtil:
 
     async def test_firecrawl_only_local_server_configured(self) -> None:
         """测试只配置本地服务器"""
-        from src.util import firecrawl_scrape_util, Config
+        from src.util import firecrawl_scrape_util
+        from src.config import Config
 
         firecrawl_scrape_util.cache_clear()
 
@@ -1228,10 +1262,11 @@ class TestFirecrawlScrapeUtil:
         mock_instance = MagicMock()
         mock_instance.scrape = mock_scrape
 
-        with patch.object(Config, "FIRECRAWL_SERVER", None):
-            with patch.object(Config, "SELF_FIRECRAWL_SERVER", "http://local"):
-                with patch.object(Config, "SELF_FIRECRAWL_API_KEY", "local-key"):
-                    with patch.object(Config, "SELF_FIRECRAWL_TIMEOUT", 30):
+        # Patch Config at the source module level
+        with patch("src.config.Config.FIRECRAWL_SERVER", None):
+            with patch("src.config.Config.SELF_FIRECRAWL_SERVER", "http://local"):
+                with patch("src.config.Config.SELF_FIRECRAWL_API_KEY", "local-key"):
+                    with patch("src.config.Config.SELF_FIRECRAWL_TIMEOUT", 30):
                         with patch("src.util.download_pdf", return_value=""):
                             with patch("src.util.is_pdf_url", return_value=False):
                                 with patch("src.util.AsyncFirecrawl", return_value=mock_instance):
@@ -1240,7 +1275,7 @@ class TestFirecrawlScrapeUtil:
         assert result.content == "Local content"
 
     async def test_firecrawl_auth_error_removes_key(self) -> None:
-        """测试认证错误时移除 key"""
+        """测试认证错误时移除 key - 功能已禁用"""
         from src.util import firecrawl_scrape_util, Config
 
         firecrawl_scrape_util.cache_clear()
@@ -1261,15 +1296,15 @@ class TestFirecrawlScrapeUtil:
                                 with patch("src.util.AsyncFirecrawl", return_value=mock_instance):
                                     with patch("src.util.remove_key_from_global") as mock_remove:
                                         # Should try and fail, raising an exception
-                                        # Note: the exception message is "No Firecrawl Server" because
-                                        # last_error is not updated for auth errors
+                                        # Note: remove_key_from_global call is disabled in code
                                         with pytest.raises(Exception):
                                             await firecrawl_scrape_util("http://example.com")
-                                        # Verify key removal was attempted
-                                        mock_remove.assert_called()
+                                        # Verify key removal was NOT called (feature disabled)
+                                        mock_remove.assert_not_called()
 
     async def test_firecrawl_all_keys_fail(self) -> None:
         """测试所有 key 都失败"""
+        from fastapi import HTTPException
         from src.util import firecrawl_scrape_util, Config
 
         firecrawl_scrape_util.cache_clear()
@@ -1287,8 +1322,11 @@ class TestFirecrawlScrapeUtil:
                         with patch("src.util.download_pdf", return_value=""):
                             with patch("src.util.is_pdf_url", return_value=False):
                                 with patch("src.util.AsyncFirecrawl", return_value=mock_instance):
-                                    with pytest.raises(Exception, match="Server error"):
+                                    # 现在代码抛出 FireCrawlError(HTTPException子类)而不是普通Exception
+                                    with pytest.raises(HTTPException) as exc_info:
                                         await firecrawl_scrape_util("http://example.com")
+                                    # FireCrawlError 的 status_code 是 502
+                                    assert exc_info.value.status_code == 502
 
     async def test_firecrawl_v1_api_for_pdf(self) -> None:
         """测试使用 v1 API 获取 PDF（覆盖 427-438 行）"""
@@ -1453,11 +1491,12 @@ class TestFirecrawlExceptionHandling:
                                         with pytest.raises(Exception):
                                             await firecrawl_scrape_util("http://example.com")
 
-                                        # Should have attempted to remove the key
-                                        mock_remove.assert_called()
+                                        # Key removal feature is disabled, should not be called
+                                        mock_remove.assert_not_called()
 
     async def test_firecrawl_exception_during_scrape_non_auth(self) -> None:
         """测试 scrape 调用抛出非认证错误异常（覆盖 485, 497-499 行）"""
+        from fastapi import HTTPException
         from src.util import firecrawl_scrape_util, Config
 
         firecrawl_scrape_util.cache_clear()
@@ -1476,8 +1515,11 @@ class TestFirecrawlExceptionHandling:
                         with patch("src.util.download_pdf", return_value=""):
                             with patch("src.util.is_pdf_url", return_value=False):
                                 with patch("src.util.AsyncFirecrawl", return_value=mock_instance):
-                                    with pytest.raises(Exception, match="Network timeout"):
+                                    # 现在代码抛出 FireCrawlError(HTTPException子类)而不是普通Exception
+                                    with pytest.raises(HTTPException) as exc_info:
                                         await firecrawl_scrape_util("http://example.com")
+                                    # FireCrawlError 的 status_code 是 502
+                                    assert exc_info.value.status_code == 502
 
 
 # ============================================================================

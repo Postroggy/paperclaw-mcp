@@ -6,6 +6,7 @@ from fastapi_mcp import FastApiMCP
 from src.api import router
 from src.config import Config
 from src.logger import logger
+from src.middleware import ErrorHandlingMiddleware, LoggingMiddleware
 
 config_errors = Config.validate()
 Config.show()
@@ -31,6 +32,10 @@ app = FastAPI(
     lifespan=app_lifespan,
     debug=Config.DEBUG,
 )
+
+# 注册中间件（注意顺序：后注册的先执行）
+app.add_middleware(ErrorHandlingMiddleware)
+app.add_middleware(LoggingMiddleware)
 
 app.include_router(router)
 

@@ -6,8 +6,9 @@ import pytest
 from httpx import ASGITransport, AsyncClient, Response
 from fastapi import FastAPI
 
-# 导入路由器来创建测试应用
+# 导入路由器和中间件来创建测试应用
 from src.api import router
+from src.middleware import ErrorHandlingMiddleware, LoggingMiddleware
 from src.paper_search.models import Paper
 from src.patent_search.models import Patent
 from src.paper_search.llm import LLMConfig
@@ -21,6 +22,9 @@ def app() -> FastAPI:
         version="1.0.0",
         debug=True,
     )
+    # 注册中间件
+    test_app.add_middleware(ErrorHandlingMiddleware)
+    test_app.add_middleware(LoggingMiddleware)
     test_app.include_router(router)
     return test_app
 

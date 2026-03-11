@@ -259,6 +259,7 @@ class TestSearchAllPlatforms:
                 query="test query",
                 platform_names=["google_patents"],
                 settings=mock_settings,
+                user_limit=10,
             )
 
         assert len(result) == 2
@@ -280,6 +281,7 @@ class TestSearchAllPlatforms:
                 query="test query",
                 platform_names=["google_patents"],
                 settings=mock_settings,
+                user_limit=10,
             )
 
         # Should return empty list on error
@@ -298,6 +300,7 @@ class TestSearchAllPlatforms:
                 query="test query",
                 platform_names=["invalid_platform"],
                 settings=mock_settings,
+                user_limit=10,
             )
 
         assert result == []
@@ -336,6 +339,7 @@ class TestSearchAllPlatforms:
                 query="test",
                 platform_names=["platform1", "platform2"],
                 settings=mock_settings,
+                user_limit=10,
             )
 
         assert len(result) == 2

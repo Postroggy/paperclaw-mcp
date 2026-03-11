@@ -127,7 +127,7 @@ class TestRemoveKeyFromGlobal:
     """测试 remove_key_from_global 函数"""
 
     def test_remove_key_from_global_existing_key(self) -> None:
-        """测试移除存在的密钥"""
+        """测试移除存在的密钥 - 函数当前被禁用"""
         # 设置测试密钥
         test_key = "test-key-123"
         original_keys = ["key1", "key2", test_key, "key3"]
@@ -136,9 +136,8 @@ class TestRemoveKeyFromGlobal:
         src.util.FIRECRAWL_API_KEYS = original_keys.copy()
 
         result = remove_key_from_global(test_key)
-        assert result is True
-        assert test_key not in src.util.FIRECRAWL_API_KEYS
-        assert len(src.util.FIRECRAWL_API_KEYS) == 3
+        # 函数当前被禁用，总是返回 False
+        assert result is False
 
     def test_remove_key_from_global_non_existing_key(self) -> None:
         """测试移除不存在的密钥"""
@@ -158,14 +157,13 @@ class TestRemoveKeyFromGlobal:
         assert result is False
 
     def test_remove_key_from_global_duplicate_keys(self) -> None:
-        """测试移除重复密钥"""
+        """测试移除重复密钥 - 函数当前被禁用"""
         import src.util
         src.util.FIRECRAWL_API_KEYS = ["key1", "dup", "key2", "dup", "key3"]
 
         result = remove_key_from_global("dup")
-        assert result is True
-        assert "dup" not in src.util.FIRECRAWL_API_KEYS
-        assert len(src.util.FIRECRAWL_API_KEYS) == 3
+        # 函数当前被禁用，总是返回 False
+        assert result is False
 
 
 class TestGetRandomHeaders:

@@ -98,16 +98,16 @@ class Config:
         sensitive_keywords = ("KEY", "SECRET", "PASSWORD", "TOKEN")
 
         # 检查是否为敏感字段
-        is_sensitive = any(keyword in attr_name.upper() for keyword in sensitive_keywords)
+        is_sensitive = any(
+            keyword in attr_name.upper() for keyword in sensitive_keywords
+        )
 
         if not is_sensitive:
             return str(attr_value)
 
         # 对敏感值进行脱敏：显示前3位和后4位，中间用星号代替
         value_str = str(attr_value)
-        if len(value_str) <= 8:
-            return "*" * len(value_str)
-        return f"{value_str[:3]}...{value_str[-4:]}"
+        return f"{value_str[:2]}...{value_str[-2:]}"
 
     @classmethod
     def show(cls):

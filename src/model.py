@@ -29,7 +29,7 @@ class FireCrawlRequest(BaseModel):
     """FireCrawl 爬取请求模型"""
 
     url: str = Field(..., description="爬取的网址")
-    parse_pdf: bool = Field(default=False, description="是否解析 PDF")
+    parse_pdf: bool = Field(default=True, description="是否解析 PDF")
 
 
 class PaperSearchRequest(BaseModel):
@@ -37,16 +37,24 @@ class PaperSearchRequest(BaseModel):
 
     q: str = Field(..., description="查询关键词")
     platforms: List[str] = Field(
-        default_factory=list,
+        default=[
+            "OpenAlex",
+            "SemanticScholar",
+            "GoogleScholar",
+            "arXiv",
+            "PubMed",
+            "Crossref",
+            "InfoXMed",
+        ],
         description="搜索平台列表；为空时使用默认平台（OpenAlex、SemanticScholar、GoogleScholar、arXiv、PubMed、Crossref、InfoXMed）",
     )
     final_limit: int | None = Field(
-        default=None,
+        default=10,
         ge=1,
         description="最终返回文献数（默认读取 PAPERSEARCH_FINAL_LIMIT；会被 PAPERSEARCH_FINAL_LIMIT_MAX 限制）",
     )
     summary_enabled: bool | None = Field(
-        default=None,
+        default=False,
         description="是否开启 AI 摘要生成 agent_remark（默认读取 PAPERSEARCH_SUMMARY_ENABLED）",
     )
 
@@ -56,7 +64,7 @@ class PatentSearchRequest(BaseModel):
 
     query: str = Field(..., description="搜索关键词")
     platforms: List[str] = Field(
-        default_factory=lambda: ["google_patents", "lens"],
+        default=["google_patents", "lens"],
         description="搜索平台列表；为空时使用默认平台（google_patents、lens）",
     )
     limit: int = Field(

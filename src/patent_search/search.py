@@ -50,6 +50,7 @@ async def _search_all_platforms(
     query: str,
     platform_names: list[str],
     settings: Settings,
+    user_limit: int,
 ) -> list[Patent]:
     """并发搜索所有平台"""
 
@@ -58,7 +59,7 @@ async def _search_all_platforms(
         if not searcher:
             logger.warning(f"平台 {platform_name} 未找到搜索器")
             return platform_name, []
-        limit = settings.limit_for_platform(platform_name)
+        limit = min(settings.limit_for_platform(platform_name), user_limit)
         results = await searcher(client, query=query, limit=limit, settings=settings)
         logger.info(f"平台 {platform_name} 搜索返回 {len(results)} 条结果")
         return platform_name, results
@@ -200,8 +201,13 @@ async def search_patents(
     # 默认平台
     platform_names = platforms or ["google_patents"]
 
-    # 1. 并发搜索
-    results = await _search_all_platforms(client, query, platform_names, settings)
+    # 应用最终数量上限
+    limit = min(limit, settings.final_limit_max)
+
+    # 1. 并发搜索（每个平台最多返回 limit 条）
+    results = await _search_all_platforms(
+        client, query, platform_names, settings, limit
+    )
 
     # 2. 去重
     patents = _dedupe_patents(results)
@@ -211,7 +217,7 @@ async def search_patents(
         patents = await _rerank_patents(client, query, patents, settings)
 
     # 4. 截取最终数量
-    patents = patents[:limit]
+    # patents = patents[:limit]
 
     # 5. 批量生成中文摘要（可选）
     if enable_summary and settings.summary_enabled:

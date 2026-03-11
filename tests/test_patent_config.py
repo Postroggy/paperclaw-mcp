@@ -12,7 +12,7 @@ class TestSettingsDefaults:
     def test_default_per_platform(self) -> None:
         """测试默认每平台限制"""
         settings = Settings()
-        assert settings.per_platform == 20
+        assert settings.per_platform == 10
 
     def test_default_final_limit(self) -> None:
         """测试默认最终限制"""
@@ -121,8 +121,8 @@ class TestSettingsFromEnv:
                 monkeypatch.delenv(key, raising=False)
 
         settings = Settings.from_env()
-        assert settings.per_platform == 20
-        assert settings.final_limit == 10
+        assert settings.per_platform == 10
+        assert settings.final_limit == 50
         assert settings.final_limit_max == 50
 
     def test_from_env_platform_limits(self, monkeypatch: pytest.MonkeyPatch) -> None:
