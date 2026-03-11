@@ -3,6 +3,8 @@ services:
     build: .
     image: web_search_mcp
     container_name: web_search_mcp
+    env_file:
+      - .env
     volumes:
       - ./src:/app/src
       - ./.env:/app/.env

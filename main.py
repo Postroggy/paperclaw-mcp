@@ -41,6 +41,8 @@ app.add_middleware(LoggingMiddleware)
 app.include_router(router)
 if pdf_router is not None:
     app.include_router(pdf_router, prefix="/api")
+else:
+    logger.warning("PDF 服务未能加载")
 
 mcp = FastApiMCP(
     fastapi=app,
