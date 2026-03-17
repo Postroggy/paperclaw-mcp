@@ -19,6 +19,13 @@ try:
 except ImportError:
     AIOHTTP_AVAILABLE = False
 
+# emoji 是可选的，用于将 :smile: 这种短代码转换为真实表情符号
+try:
+    import emoji  # type: ignore
+    EMOJI_AVAILABLE = True
+except ImportError:
+    EMOJI_AVAILABLE = False
+
 
 class MarkdownToPDFService:
     """Markdown 转 PDF 服务"""
@@ -35,6 +42,10 @@ class MarkdownToPDFService:
         预处理 Markdown 内容，处理非标准语法
         参考 Go 代码中的处理逻辑
         """
+        # 0. 将 :smile: 这种短代码转换成真正的 emoji 表情
+        # 这样可以确保在 HTML 和 PDF 中正常渲染
+        content = self._convert_shortcodes_to_emoji(content)
+
         # 保护表情符号前面的空格（避免被误解析为列表项或代码块）
         # 将空格转换为 HTML 实体，确保在 PDF 中正确显示
         content = self._protect_emoji_leading_spaces(content)
@@ -47,6 +58,21 @@ class MarkdownToPDFService:
         content = self._replace_bold_complex(content)
 
         return content
+
+    def _convert_shortcodes_to_emoji(self, content: str) -> str:
+        """
+        将 :smile: 这种 emoji 短代码转换为真实 emoji 字符。
+        如果未安装 emoji 库，则保持原样，避免引入强依赖。
+        """
+        if not EMOJI_AVAILABLE:
+            return content
+
+        try:
+            # 使用 alias 模式，兼容常见的 GitHub 风格短代码
+            return emoji.emojize(content, language="alias")
+        except Exception:
+            # 转换失败时，直接返回原内容，避免中断 PDF 生成
+            return content
 
     def _protect_emoji_leading_spaces(self, content: str) -> str:
         """保护表情符号前面的空格"""

@@ -5,7 +5,7 @@ WORKDIR /app
 ENV PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 ENV UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 
-# 安装 WeasyPrint 所需的系统依赖和常用中文字体
+# 安装 WeasyPrint 所需的系统依赖、常用中文字体和 Emoji 字体
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         build-essential \
@@ -15,7 +15,8 @@ RUN apt-get update && \
         libgdk-pixbuf-2.0-0 \
         libffi-dev \
         shared-mime-info \
-        fonts-noto-cjk && \
+        fonts-noto-cjk \
+        fonts-noto-color-emoji && \
     rm -rf /var/lib/apt/lists/*
 
 # 复制依赖相关文件（利用Docker缓存）
