@@ -524,8 +524,11 @@ async def firecrawl_scrape_util(
     """
     global FIRECRAWL_API_KEYS
 
+    # 缓存 URL 类型判断结果，避免多次调用
+    is_pdf = is_pdf_url(url)
+
     # ========== 情况 1: 不解析 PDF，优先尝试直接下载 ==========
-    if not parse_pdf and is_pdf_url(url):
+    if not parse_pdf and is_pdf:
         pdf_content = await download_pdf(url)
         if pdf_content:
             logger.info(f"直接下载 PDF 成功: {url}")
@@ -591,7 +594,7 @@ async def firecrawl_scrape_util(
 
                 # 决定使用 v1 还是 v2
                 use_v1_for_pdf = (
-                    has_v1_client(client) and is_pdf_url(url) and not parse_pdf
+                    has_v1_client(client) and is_pdf and not parse_pdf
                 )
 
                 if use_v1_for_pdf:
@@ -611,7 +614,7 @@ async def firecrawl_scrape_util(
                     }
 
                     # 如果是 PDF，使用 v2 的 PDFParser
-                    if is_pdf_url(url):
+                    if is_pdf:
                         scrape_options["parsers"] = [PDFParser(mode="auto")]
 
                     logger.debug(f"使用 v2 API 爬取: {url}")
