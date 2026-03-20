@@ -616,6 +616,8 @@ async def firecrawl_scrape_util(
                     # 如果是 PDF，使用 v2 的 PDFParser
                     if is_pdf:
                         scrape_options["parsers"] = [PDFParser(mode="auto")]
+                    else:
+                        scrape_options['exclude_tags'] = ["img", "a"]
 
                     logger.debug(f"使用 v2 API 爬取: {url}")
                     result = await client.scrape(url=url, **scrape_options)
@@ -657,6 +659,129 @@ async def firecrawl_scrape_util(
                     )
                     custom_msg = f"文件大小超限制 {file_size}"
                 logger.error(f"FireCrawl[{config_obj.api_url}] 网络错误: {error_msg}")
+                continue
+
+    # 所有配置都失败
+    raise FireCrawlError(detail=custom_msg)
+
+
+async def web_search_util(
+    query: str,
+    sources: list[str] | None = None,
+    limit: int = 10,
+    only_main_content: bool = True,
+) -> dict:
+    """
+    使用 Firecrawl 搜索 API 执行网络搜索
+
+    Args:
+        query: 搜索关键词
+        sources: 数据源列表，可选: web, news
+        limit: 返回结果数量上限
+        only_main_content: 是否仅提取主要内容
+
+    Returns:
+        搜索结果字典
+
+    Raises:
+        FireCrawlError: 搜索失败时
+    """
+    # 构建配置列表
+    firecrawl_configs: list[FireCrawlConfig] = []
+
+    # 解析优先级配置
+    priority_order = [
+        p.strip().upper()
+        for p in Config.FIRECRAWL_PRIORITY.split(",")
+        if p.strip().upper() in {"SELF", "CLOUD"}
+    ]
+
+    # 默认优先级
+    if not priority_order:
+        priority_order = ["SELF", "CLOUD"]
+
+    # 按优先级顺序添加配置
+    for priority in priority_order:
+        if priority == "SELF":
+            if Config.SELF_FIRECRAWL_SERVER:
+                local_keys = list(
+                    filter(None, Config.SELF_FIRECRAWL_API_KEY.split(","))
+                )
+                if local_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=local_keys,
+                            api_url=Config.SELF_FIRECRAWL_SERVER,
+                            timeout=Config.SELF_FIRECRAWL_TIMEOUT,
+                        )
+                    )
+        elif priority == "CLOUD":
+            if FIRECRAWL_API_KEYS and Config.FIRECRAWL_SERVER:
+                api_keys = list(filter(None, FIRECRAWL_API_KEYS))
+                if api_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=api_keys,
+                            api_url=Config.FIRECRAWL_SERVER,
+                            timeout=Config.FIRECRAWL_TIMEOUT,
+                        )
+                    )
+
+    if not firecrawl_configs:
+        raise FireCrawlError(detail="配置异常")
+
+    # 默认 sources
+    if sources is None:
+        sources = ["web"]
+
+    # 尝试各个配置
+    custom_msg = "服务异常"
+
+    for config_obj in firecrawl_configs:
+        for api_key in config_obj.api_keys:
+            try:
+                client = AsyncFirecrawl(
+                    api_url=config_obj.api_url,
+                    api_key=api_key,
+                )
+
+                logger.info(
+                    f"使用 Firecrawl 搜索: query={query}, sources={sources}, limit={limit}"
+                )
+
+                # 使用 Firecrawl v2 的 search 方法
+                result = await client.v2.search(
+                    query=query,
+                    sources=sources,  # type: ignore
+                    page_options={
+                        "onlyMainContent": only_main_content,
+                        "fetchPageContent": True,
+                        "includeHtml": False,
+                    },
+                    search_options={
+                        "limit": limit,
+                    },
+                )
+
+                # 组合所有来源的结果
+                combined_data = []
+                if hasattr(result, 'web') and result.web:
+                    combined_data.extend(result.web)
+                if hasattr(result, 'news') and result.news:
+                    combined_data.extend(result.news)
+                if hasattr(result, 'images') and result.images:
+                    combined_data.extend(result.images)
+
+                logger.info(f"搜索成功，结果数: {len(combined_data)}")
+                return {
+                    "success": True,
+                    "data": combined_data,
+                }
+
+            except Exception as e:
+                error_msg = str(e)
+                logger.error(f"FireCrawl[{config_obj.api_url}] 搜索错误: {error_msg}")
+                custom_msg = "搜索失败"
                 continue
 
     # 所有配置都失败

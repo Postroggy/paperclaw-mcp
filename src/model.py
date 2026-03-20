@@ -32,6 +32,26 @@ class FireCrawlRequest(BaseModel):
     parse_pdf: bool = Field(default=True, description="是否解析 PDF")
 
 
+class WebSearchRequest(BaseModel):
+    """WebSearch 搜索请求模型"""
+
+    query: str = Field(..., description="搜索关键词")
+    sources: list[str] | None = Field(
+        default=None,
+        description="数据源列表，可选: web, news",
+    )
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=100,
+        description="返回结果数量上限",
+    )
+    only_main_content: bool = Field(
+        default=True,
+        description="仅提取主要内容",
+    )
+
+
 class PaperSearchRequest(BaseModel):
     """学术搜索请求模型"""
 
