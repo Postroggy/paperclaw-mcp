@@ -29,6 +29,34 @@ class TestMarkdownToPDFService:
         assert '<span class="compact-token">p53</span>' in html
         assert '<code>p53 2024</code>' in html
 
+    def test_unwraps_rich_text_fenced_block(self) -> None:
+        """包进 fenced code block 的 Markdown 文本应按正文格式渲染。"""
+        service = MarkdownToPDFService()
+
+        markdown = (
+            "```markdown\n"
+            "<strong>必须给出统一结论</strong>\n"
+            "### 维度小结：phase_0\n"
+            "#### 阶段主题\n"
+            "```"
+        )
+        html = service.markdown_to_html(markdown)
+
+        assert "<pre><code>" not in html
+        assert "<strong>必须给出统一结论</strong>" in html
+        assert "<h3>维度小结：phase_0</h3>" in html
+        assert "<h4>阶段主题</h4>" in html
+
+    def test_keeps_real_code_fenced_block(self) -> None:
+        """真正的代码 fenced block 仍应保持代码展示。"""
+        service = MarkdownToPDFService()
+
+        markdown = "```python\nprint('hello')\n```"
+        html = service.markdown_to_html(markdown)
+
+        assert "<pre><code>" in html
+        assert "print('hello')" in html
+
     def test_compact_token_css_is_present(self) -> None:
         """完整 HTML 中应包含紧凑 token 的样式定义。"""
         service = MarkdownToPDFService()

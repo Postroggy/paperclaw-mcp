@@ -3,6 +3,7 @@ Markdown to PDF Service
 处理 Markdown 转 PDF 的服务，支持非标准 Markdown 语法处理
 """
 import base64
+import html
 import mimetypes
 import re
 import tempfile
@@ -30,6 +31,7 @@ except ImportError:
 class MarkdownToPDFService:
     """Markdown 转 PDF 服务"""
 
+    _RICH_TEXT_BLOCK_LANGS = {"markdown", "md", "html", "text", "plaintext", "plain"}
     _COMPACT_TOKEN_RE = re.compile(
         r'(?<![\w&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+-][A-Za-z0-9]+)*)(?![\w;])'
     )
@@ -66,6 +68,10 @@ class MarkdownToPDFService:
         # 0d. 保护表情符号前面的空格（避免被误解析为列表项或代码块）
         # 将空格转换为 HTML 实体，确保在 PDF 中正确显示
         content = self._protect_emoji_leading_spaces(content)
+
+        # 0e. 某些上游会把富文本 Markdown 包进 fenced code block；
+        # 这类内容导出 PDF 时应按正文渲染，而不是以代码原文输出。
+        content = self._unwrap_rich_text_code_blocks(content)
 
         # 1. 处理脚注上标 [^^数字] -> [数字] 或 <sup>[数字]</sup>
         content = self._replace_footnote_superscript(content)
@@ -190,6 +196,71 @@ class MarkdownToPDFService:
 
         return text
 
+    def _unwrap_rich_text_code_blocks(self, content: str) -> str:
+        """将误包进 fenced code block 的富文本内容还原为 Markdown。"""
+        pattern = re.compile(
+            r'(^|\n)(?P<fence>`{3,}|~{3,})(?P<info>[^\n`]*)\n(?P<body>.*?)(?:\n(?P=fence))(?=\n|$)',
+            re.DOTALL,
+        )
+
+        def replace_block(match: re.Match) -> str:
+            prefix = match.group(1)
+            info = (match.group("info") or "").strip().lower()
+            body = match.group("body")
+
+            if not self._should_unwrap_rich_text_block(info, body):
+                return match.group(0)
+
+            restored_body = body.strip("\n")
+            if not restored_body:
+                return match.group(0)
+
+            return f"{prefix}{restored_body}\n"
+
+        return pattern.sub(replace_block, content)
+
+    def _should_unwrap_rich_text_block(self, info: str, body: str) -> bool:
+        """判断 fenced code block 是否其实是应按正文渲染的富文本。"""
+        normalized = body.strip()
+        if not normalized:
+            return False
+
+        looks_like_code = any(
+            re.search(pattern, normalized, re.MULTILINE)
+            for pattern in (
+                r'^\s*(def|class|async\s+def|function|const|let|var|if|for|while|try|except|return|import)\b',
+                r'[{};=]{2,}',
+                r'^\s*</?[A-Za-z][^>]*>\s*$',
+                r'^\s*#include\b',
+                r'^\s*SELECT\b.+\bFROM\b',
+            )
+        )
+        if looks_like_code:
+            return False
+
+        rich_text_markers = any(
+            re.search(pattern, normalized, re.MULTILINE)
+            for pattern in (
+                r'</?(strong|b|em|i|u|h[1-6]|p|ul|ol|li|blockquote|table|tr|td|th)[^>]*>',
+                r'^\s{0,3}#{1,6}\s+\S',
+                r'^\s*[-*+]\s+\S',
+                r'^\s*\d+\.\s+\S',
+                r'\*\*[^*\n]+\*\*',
+            )
+        )
+
+        if info in self._RICH_TEXT_BLOCK_LANGS and rich_text_markers:
+            return True
+
+        if info:
+            return False
+
+        line_count = len([line for line in normalized.splitlines() if line.strip()])
+        if line_count > 12:
+            return False
+
+        return rich_text_markers
+
     def _replace_bold_complex(self, text: str) -> str:
         """处理复杂的加粗（可能包含换行）"""
         # 使用 DOTALL 选项让 . 匹配换行
@@ -254,7 +325,25 @@ class MarkdownToPDFService:
             html_content
         )
 
+        # 兼容 mistune 对原始 HTML 的转义输出，避免 <strong> 这类标签留在代码块中按原文展示。
+        html_content = re.sub(
+            r'<pre><code>(.*?)</code></pre>',
+            self._render_rich_text_code_block_html,
+            html_content,
+            flags=re.DOTALL,
+        )
+
         return html_content
+
+    def _render_rich_text_code_block_html(self, match: re.Match) -> str:
+        """将残留的富文本代码块 HTML 还原成正文 HTML。"""
+        code_html = match.group(1)
+        code_text = html.unescape(code_html).strip()
+
+        if not self._should_unwrap_rich_text_block("", code_text):
+            return match.group(0)
+
+        return mistune.html(code_text)
 
     def _wrap_compact_tokens(self, html_content: str) -> str:
         """为含数字的行内 token 包裹紧凑样式，避免 PDF 中字距异常变宽"""
