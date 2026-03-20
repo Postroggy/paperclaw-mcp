@@ -48,10 +48,10 @@ class MarkdownToPDFService:
         #     代码块内的 \n 同样应当还原，因为代码高亮会重新处理其展示。
         content = content.replace('\\n', '\n')
 
-        # 0b. 规范化文献引用括号内的空白。
-        #     LLM 生成内容或字面量 \n 转义后，常出现 [ 12 ]、[\n12\n]、[  12  ] 等
-        #     带冗余空白的引用格式，导致 mistune 无法识别并在 PDF 中直接输出原始文本。
-        #     此步骤将纯数字引用标准化为 [12] 或 [1, 2] 形式。
+        # 0b. 规范化行内文献引用括号，并输出为上标格式。
+        #     - 单引用（行内）：[12]       → <sup>[12]</sup>
+        #     - 多引用（行内）：[1,2,3]    → <sup>[1][2][3]</sup>
+        #     - 行首引用（参考文献列表）：[1] Smith... 保持原样，不加上标
         content = self._normalize_citation_brackets(content)
 
         # 0c. 将 :smile: 这种短代码转换成真正的 emoji 表情
@@ -73,25 +73,31 @@ class MarkdownToPDFService:
 
     def _normalize_citation_brackets(self, content: str) -> str:
         """
-        规范化文献引用括号内的空白。
+        规范化行内文献引用括号格式，输出为上标 HTML。
 
         处理如下来源导致的格式问题：
           - LLM 生成时在数字两侧填充空格：[ 12 ]
           - 字面量 \\n 转换为真实换行后产生的多行括号：[\\n12\\n]
-          - 混合格式：[  1,  2  ]
+          - 多引用格式：[1, 2, 3] / [  1,2,3  ]
 
-        统一输出为 [12] 或 [1, 2] 形式，仅对内容为"纯数字（可含逗号分隔）"
-        的方括号生效，不影响 Markdown 链接语法、任务列表 [ ] / [x] 等。
+        输出规则：
+          - 行内单引用：[12]     → <sup class="footnote-sup">[12]</sup>
+          - 行内多引用：[1,2,3]  → <sup class="footnote-sup">[1][2][3]</sup>
+          - 行首引用（参考文献列表项 "[1] Smith..."）：跳过，保持原样。
+            判断依据：使用 (?<=[^\\n]) 保证只处理前面有非换行字符的引用。
         """
-        def _normalize(m: re.Match) -> str:
+        def _to_sup(m: re.Match) -> str:
             inner = m.group(1)
             parts = [p.strip() for p in re.split(r'[,，]', inner)]
             parts = [p for p in parts if p]
-            return '[' + ', '.join(parts) + ']'
+            nums_str = ''.join(f'[{p}]' for p in parts)
+            return f'<sup class="footnote-sup">{nums_str}</sup>'
 
+        # (?<=[^\n]) 确保 [ 前面至少有一个非换行字符，
+        # 从而跳过行首的参考文献列表项（如 "[1] Smith..."）。
         return re.sub(
-            r'\[\s*(\d+(?:\s*[,，]\s*\d+)*)\s*\]',
-            _normalize,
+            r'(?<=[^\n])\[\s*(\d+(?:\s*[,，]\s*\d+)*)\s*\]',
+            _to_sup,
             content,
         )
 
