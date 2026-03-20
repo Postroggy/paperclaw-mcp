@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 import httpx
 from async_lru import alru_cache
 from firecrawl import AsyncFirecrawl
-from firecrawl.v2.types import PDFParser
+from firecrawl.v2.types import PDFParser, ScrapeOptions
 
 from src.config import Config
 from src.exceptions import FireCrawlError, SerpAPIError
@@ -753,14 +753,14 @@ async def web_search_util(
                 result = await client.v2.search(
                     query=query,
                     sources=sources,  # type: ignore
-                    page_options={
-                        "onlyMainContent": only_main_content,
-                        "fetchPageContent": True,
-                        "includeHtml": False,
-                    },
-                    search_options={
-                        "limit": limit,
-                    },
+                    limit=limit,
+                    scrape_options=ScrapeOptions(
+                        formats=['markdown', "summary"],
+                        only_main_content=True,
+                        exclude_tags=["img", "a"],
+                        parsers=[PDFParser(mode="auto")],
+
+                    )
                 )
 
                 # 组合所有来源的结果
@@ -769,11 +769,17 @@ async def web_search_util(
                     combined_data.extend(result.web)
                 if hasattr(result, 'news') and result.news:
                     combined_data.extend(result.news)
-                if hasattr(result, 'images') and result.images:
-                    combined_data.extend(result.images)
 
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
-                return combined_data
+                return [
+                    {
+                        "url": data.metadata.url,
+                        "title": data.metadata.title,
+                        "markdown": data.markdown,
+                        "summary": data.summary,
+                    }
+                    for data in combined_data
+                ]
 
             except Exception as e:
                 error_msg = str(e)

@@ -136,9 +136,8 @@ async def firecrawl_crawl(request: FireCrawlRequest):
             {
                 "url": "链接",
                 "title": "标题",
-                "description": "描述",
                 "markdown": "内容markdown",
-                "score": 分数
+                "summary": "摘要",
             }
         ]
     """,
