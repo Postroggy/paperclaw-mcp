@@ -48,11 +48,17 @@ class MarkdownToPDFService:
         #     代码块内的 \n 同样应当还原，因为代码高亮会重新处理其展示。
         content = content.replace('\\n', '\n')
 
-        # 0b. 将 :smile: 这种短代码转换成真正的 emoji 表情
+        # 0b. 规范化文献引用括号内的空白。
+        #     LLM 生成内容或字面量 \n 转义后，常出现 [ 12 ]、[\n12\n]、[  12  ] 等
+        #     带冗余空白的引用格式，导致 mistune 无法识别并在 PDF 中直接输出原始文本。
+        #     此步骤将纯数字引用标准化为 [12] 或 [1, 2] 形式。
+        content = self._normalize_citation_brackets(content)
+
+        # 0c. 将 :smile: 这种短代码转换成真正的 emoji 表情
         # 这样可以确保在 HTML 和 PDF 中正常渲染
         content = self._convert_shortcodes_to_emoji(content)
 
-        # 0c. 保护表情符号前面的空格（避免被误解析为列表项或代码块）
+        # 0d. 保护表情符号前面的空格（避免被误解析为列表项或代码块）
         # 将空格转换为 HTML 实体，确保在 PDF 中正确显示
         content = self._protect_emoji_leading_spaces(content)
 
@@ -64,6 +70,30 @@ class MarkdownToPDFService:
         content = self._replace_bold_complex(content)
 
         return content
+
+    def _normalize_citation_brackets(self, content: str) -> str:
+        """
+        规范化文献引用括号内的空白。
+
+        处理如下来源导致的格式问题：
+          - LLM 生成时在数字两侧填充空格：[ 12 ]
+          - 字面量 \\n 转换为真实换行后产生的多行括号：[\\n12\\n]
+          - 混合格式：[  1,  2  ]
+
+        统一输出为 [12] 或 [1, 2] 形式，仅对内容为"纯数字（可含逗号分隔）"
+        的方括号生效，不影响 Markdown 链接语法、任务列表 [ ] / [x] 等。
+        """
+        def _normalize(m: re.Match) -> str:
+            inner = m.group(1)
+            parts = [p.strip() for p in re.split(r'[,，]', inner)]
+            parts = [p for p in parts if p]
+            return '[' + ', '.join(parts) + ']'
+
+        return re.sub(
+            r'\[\s*(\d+(?:\s*[,，]\s*\d+)*)\s*\]',
+            _normalize,
+            content,
+        )
 
     def _convert_shortcodes_to_emoji(self, content: str) -> str:
         """
