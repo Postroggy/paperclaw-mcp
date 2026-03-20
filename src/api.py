@@ -44,7 +44,7 @@ DEFAULT_PATENT_SEARCH_PLATFORMS = [
 
 @router.post(
     "/serpapi",
-    operation_id="web_search",
+    operation_id="serpapi",
     summary="使用 SerpAPI 执行网络搜索",
     description="""
     使用 SerpAPI 执行网络搜索
@@ -132,25 +132,22 @@ async def firecrawl_crawl(request: FireCrawlRequest):
         }
 
     Returns:
-        {
-            "success": true,
-            "data": [
-                {
-                    "url": "链接",
-                    "title": "标题",
-                    "description": "描述",
-                    "markdown": "内容markdown",
-                    "score": 分数
-                }
-            ]
-        }
+        [
+            {
+                "url": "链接",
+                "title": "标题",
+                "description": "描述",
+                "markdown": "内容markdown",
+                "score": 分数
+            }
+        ]
     """,
 )
 async def web_search(request: WebSearchRequest):
     logger.info(f"向 WebSearch 发送请求: {request.model_dump()}")
     return await web_search_util(
         query=request.query,
-        sources=request.sources,
+        sources=request.sources or ["web", "news"],
         limit=request.limit,
         only_main_content=request.only_main_content,
     )

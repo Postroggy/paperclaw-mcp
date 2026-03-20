@@ -773,10 +773,7 @@ async def web_search_util(
                     combined_data.extend(result.images)
 
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
-                return {
-                    "success": True,
-                    "data": combined_data,
-                }
+                return combined_data
 
             except Exception as e:
                 error_msg = str(e)

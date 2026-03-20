@@ -37,7 +37,7 @@ class WebSearchRequest(BaseModel):
 
     query: str = Field(..., description="搜索关键词")
     sources: list[str] | None = Field(
-        default=None,
+        default=["web", "news"],
         description="数据源列表，可选: web, news",
     )
     limit: int = Field(
