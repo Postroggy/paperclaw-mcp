@@ -462,9 +462,9 @@ class MarkdownToPDFService:
             display: block;
         }}
 
-        /* 确保行首内容正确显示 */
+        /* 段落使用正常空白折叠，避免多余空格或行内换行在 PDF 中显示为大间距 */
         .a4-content > p {{
-            white-space: pre-wrap;
+            white-space: normal;
             text-indent: 0;
         }}
 
