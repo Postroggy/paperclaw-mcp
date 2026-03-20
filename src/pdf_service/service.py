@@ -33,7 +33,7 @@ class MarkdownToPDFService:
 
     _RICH_TEXT_BLOCK_LANGS = {"markdown", "md", "html", "text", "plaintext", "plain"}
     _COMPACT_TOKEN_RE = re.compile(
-        r'(?<![\w&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+-][A-Za-z0-9]+)*)(?![\w;])'
+        r'(?<![A-Za-z0-9_&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+,\-~][A-Za-z0-9]+)*%?)(?![A-Za-z0-9_;])'
     )
     _COMPACT_TOKEN_SKIP_TAGS = {"code", "pre", "script", "style"}
 
@@ -616,16 +616,27 @@ class MarkdownToPDFService:
         .a4-content > p {{
             white-space: normal;
             text-indent: 0;
+            word-break: normal;
+            overflow-wrap: break-word;
         }}
 
-        /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形 */
+        /* 列表项内的段落也需要正常空白折叠 */
+        .a4-content li > p {{
+            white-space: normal;
+            text-indent: 0;
+        }}
+
+        /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形，
+           避免 CJK 字体将数字渲染为全角宽度 */
         .compact-token {{
             font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;
             white-space: nowrap;
-            letter-spacing: 0;
-            word-spacing: 0;
+            letter-spacing: 0em;
+            word-spacing: 0em;
             font-kerning: normal;
             font-variant-ligatures: normal;
+            font-variant-east-asian: proportional-width;
+            -webkit-text-size-adjust: 100%;
         }}
 
         /* 脚注前面强制换行 */
