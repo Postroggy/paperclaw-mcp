@@ -55,6 +55,10 @@ class MarkdownToPDFService:
         #     代码块内的 \n 同样应当还原，因为代码高亮会重新处理其展示。
         content = content.replace('\\n', '\n')
 
+        # 0a2. 将嵌套在列表项中的缩进表格提升到顶层，
+        #      mistune 的 table 插件不识别带缩进的表格行。
+        content = self._normalize_indented_tables(content)
+
         # 0b. 规范化行内文献引用括号，并输出为上标格式。
         #     - 单引用（行内）：[12]       → <sup>[12]</sup>
         #     - 多引用（行内）：[1,2,3]    → <sup>[1][2][3]</sup>
@@ -276,6 +280,70 @@ class MarkdownToPDFService:
             text = new_text
 
         return text
+
+    def _normalize_indented_tables(self, content: str) -> str:
+        """
+        将缩进的表格块提升到顶层以便 mistune 正确解析。
+
+        常见场景：表格嵌套在列表项内部（如 ``- 标题：\\n  | H1 | H2 |``），
+        每行带有 2-4 个空格的前缀，导致 mistune table 插件无法识别。
+        本方法检测连续缩进表格行并去除前导空白，同时确保前后有空行分隔。
+        """
+        lines = content.split('\n')
+        result: list[str] = []
+        i = 0
+
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.lstrip()
+            indent = len(line) - len(stripped)
+
+            if indent > 0 and self._is_table_row(stripped):
+                table_block: list[str] = []
+                j = i
+                while j < len(lines):
+                    cur = lines[j]
+                    cur_stripped = cur.lstrip()
+                    cur_indent = len(cur) - len(cur_stripped)
+                    if cur_indent > 0 and self._is_table_row(cur_stripped):
+                        table_block.append(cur_stripped)
+                        j += 1
+                    else:
+                        break
+
+                if len(table_block) >= 3 and self._is_table_separator(table_block[1]):
+                    if result and result[-1].strip():
+                        result.append('')
+                    result.extend(table_block)
+                    if j < len(lines) and lines[j].strip():
+                        result.append('')
+                    i = j
+                else:
+                    result.append(line)
+                    i += 1
+            else:
+                result.append(line)
+                i += 1
+
+        return '\n'.join(result)
+
+    @staticmethod
+    def _is_table_row(line: str) -> bool:
+        """判断是否为 Markdown 表格行（以 | 开头且至少包含 3 个 |）。"""
+        s = line.strip()
+        return s.startswith('|') and s.count('|') >= 3
+
+    @staticmethod
+    def _is_table_separator(line: str) -> bool:
+        """判断是否为表格分隔行（如 ``| --- | :---: | ---: |``）。"""
+        s = line.strip()
+        if not s.startswith('|'):
+            return False
+        inner = s.strip('|')
+        cells = inner.split('|')
+        if not cells:
+            return False
+        return all(re.match(r'^\s*:?-+:?\s*$', c) for c in cells if c.strip())
 
     def markdown_to_html(self, markdown_content: str) -> str:
         """
