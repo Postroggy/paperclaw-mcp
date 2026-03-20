@@ -30,6 +30,11 @@ except ImportError:
 class MarkdownToPDFService:
     """Markdown 转 PDF 服务"""
 
+    _COMPACT_TOKEN_RE = re.compile(
+        r'(?<![\w&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+-][A-Za-z0-9]+)*)(?![\w;])'
+    )
+    _COMPACT_TOKEN_SKIP_TAGS = {"code", "pre", "script", "style"}
+
     def __init__(self):
         # 初始化 mistune，配置扩展
         self.markdown = mistune.create_markdown(
@@ -217,6 +222,10 @@ class MarkdownToPDFService:
         # 后处理：确保脚注和代码块正确显示
         html_content = self._post_process_html(html_content)
 
+        # 为含数字的紧凑 token（如 p53、SOD1、2024）单独包裹样式，
+        # 避免在 CJK 段落字体和自动断行下出现异常拉伸。
+        html_content = self._wrap_compact_tokens(html_content)
+
         return html_content
 
     def _post_process_html(self, html_content: str) -> str:
@@ -246,6 +255,47 @@ class MarkdownToPDFService:
         )
 
         return html_content
+
+    def _wrap_compact_tokens(self, html_content: str) -> str:
+        """为含数字的行内 token 包裹紧凑样式，避免 PDF 中字距异常变宽"""
+        parts = re.split(r'(<[^>]+>)', html_content)
+        result = []
+        open_tags: list[str] = []
+
+        for part in parts:
+            if not part:
+                continue
+
+            if part.startswith('<') and part.endswith('>'):
+                tag_match = re.match(r'<\s*(/)?\s*([a-zA-Z0-9]+)', part)
+                if tag_match:
+                    is_closing = bool(tag_match.group(1))
+                    tag_name = tag_match.group(2).lower()
+                    is_self_closing = part.rstrip().endswith('/>')
+
+                    if is_closing:
+                        for idx in range(len(open_tags) - 1, -1, -1):
+                            if open_tags[idx] == tag_name:
+                                open_tags.pop(idx)
+                                break
+                    elif not is_self_closing:
+                        open_tags.append(tag_name)
+
+                result.append(part)
+                continue
+
+            if any(tag in self._COMPACT_TOKEN_SKIP_TAGS for tag in open_tags):
+                result.append(part)
+                continue
+
+            result.append(
+                self._COMPACT_TOKEN_RE.sub(
+                    r'<span class="compact-token">\1</span>',
+                    part,
+                )
+            )
+
+        return ''.join(result)
 
     def _restore_emoji_spaces(self, html_content: str) -> str:
         """恢复表情符号前面的空格（将临时标记转换为 HTML 实体）"""
@@ -427,9 +477,20 @@ class MarkdownToPDFService:
 
         @media print {{
             body {{ margin: 0; padding: 0; }}
-            .table-container {{ box-shadow: none; }}
-            table {{ page-break-inside: avoid; }}
-            tr {{ page-break-inside: avoid; }}
+            .table-container {{
+                box-shadow: none;
+                overflow: visible;
+            }}
+            table {{
+                page-break-inside: auto;
+                break-inside: auto;
+            }}
+            thead {{ display: table-header-group; }}
+            tfoot {{ display: table-footer-group; }}
+            tbody, tr, th, td {{
+                page-break-inside: auto;
+                break-inside: auto;
+            }}
             th {{ color: #000; background-color: #eee !important; -webkit-print-color-adjust: exact; }}
             table tr th:first-child,
             table tr td:first-child {{
@@ -466,6 +527,16 @@ class MarkdownToPDFService:
         .a4-content > p {{
             white-space: normal;
             text-indent: 0;
+        }}
+
+        /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形 */
+        .compact-token {{
+            font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;
+            white-space: nowrap;
+            letter-spacing: 0;
+            word-spacing: 0;
+            font-kerning: normal;
+            font-variant-ligatures: normal;
         }}
 
         /* 脚注前面强制换行 */
