@@ -42,11 +42,17 @@ class MarkdownToPDFService:
         预处理 Markdown 内容，处理非标准语法
         参考 Go 代码中的处理逻辑
         """
-        # 0. 将 :smile: 这种短代码转换成真正的 emoji 表情
+        # 0a. 将字面量 \n（反斜杠 + n）替换为真实换行符。
+        #     客户端通过表单/JSON 传入的字符串常常未将 \n 转义序列还原为换行，
+        #     导致 mistune 无法识别段落边界，直接把 \n 当普通文本输出。
+        #     代码块内的 \n 同样应当还原，因为代码高亮会重新处理其展示。
+        content = content.replace('\\n', '\n')
+
+        # 0b. 将 :smile: 这种短代码转换成真正的 emoji 表情
         # 这样可以确保在 HTML 和 PDF 中正常渲染
         content = self._convert_shortcodes_to_emoji(content)
 
-        # 保护表情符号前面的空格（避免被误解析为列表项或代码块）
+        # 0c. 保护表情符号前面的空格（避免被误解析为列表项或代码块）
         # 将空格转换为 HTML 实体，确保在 PDF 中正确显示
         content = self._protect_emoji_leading_spaces(content)
 
