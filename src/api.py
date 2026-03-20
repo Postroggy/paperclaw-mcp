@@ -18,6 +18,7 @@ from src.model import (
     PatentSearchRequest,
     SerpAPISearchRequest,
     WebSearchRequest,
+    WebSearchResponse,
 )
 from src.paper_search import search_papers as paper_search_search_papers
 from src.paper_search.config import Settings
@@ -144,12 +145,16 @@ async def firecrawl_crawl(request: FireCrawlRequest):
 )
 async def web_search(request: WebSearchRequest):
     logger.info(f"向 WebSearch 发送请求: {request.model_dump()}")
-    return await web_search_util(
+    # 将列表转换为逗号分隔字符串（用于缓存）
+    sources_str = ",".join(request.sources or ["web", "news"])
+
+    response = await web_search_util(
         query=request.query,
-        sources=request.sources or ["web", "news"],
+        sources=sources_str,
         limit=request.limit,
         only_main_content=request.only_main_content,
     )
+    return response.model_dump()
 
 
 @router.post(

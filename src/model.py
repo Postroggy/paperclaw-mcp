@@ -52,6 +52,14 @@ class WebSearchRequest(BaseModel):
     )
 
 
+class WebSearchResponse(BaseModel):
+    """WebSearch 标准响应模型"""
+
+    data: List[Dict[str, Any]] = Field(default_factory=list, description="搜索结果")
+    code: int = Field(default=0, description="状态码: 0=成功, -1=失败")
+    msg: str = Field(default="ok", description="响应消息")
+
+
 class PaperSearchRequest(BaseModel):
     """学术搜索请求模型"""
 

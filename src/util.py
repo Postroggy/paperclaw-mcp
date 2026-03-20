@@ -12,7 +12,7 @@ from firecrawl.v2.types import PDFParser, ScrapeOptions
 from src.config import Config
 from src.exceptions import FireCrawlError, SerpAPIError
 from src.logger import logger
-from src.model import FireCrawlSuccessResponse
+from src.model import FireCrawlSuccessResponse, WebSearchResponse
 
 SERPAPI_API_KEYS = Config.SERPAPI_API_KEY.split(",")
 SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
@@ -665,26 +665,24 @@ async def firecrawl_scrape_util(
     raise FireCrawlError(detail=custom_msg)
 
 
+@alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
 async def web_search_util(
     query: str,
-    sources: list[str] | None = None,
+    sources: str = "web,news",
     limit: int = 10,
     only_main_content: bool = True,
-) -> dict:
+) -> WebSearchResponse:
     """
-    使用 Firecrawl 搜索 API 执行网络搜索
+    使用 Firecrawl 搜索 API 执行网络搜索（带缓存）
 
     Args:
         query: 搜索关键词
-        sources: 数据源列表，可选: web, news
+        sources: 数据源（逗号分隔字符串），可选: web, news
         limit: 返回结果数量上限
         only_main_content: 是否仅提取主要内容
 
     Returns:
-        搜索结果字典
-
-    Raises:
-        FireCrawlError: 搜索失败时
+        WebSearchResponse: 标准响应格式 {"data": [...], "code": 0, "msg": "ok"}
     """
     # 构建配置列表
     firecrawl_configs: list[FireCrawlConfig] = []
@@ -728,11 +726,12 @@ async def web_search_util(
                     )
 
     if not firecrawl_configs:
-        raise FireCrawlError(detail="配置异常")
+        return WebSearchResponse(data=[], code=-1, msg="配置异常")
 
-    # 默认 sources
-    if sources is None:
-        sources = ["web"]
+    # 将字符串 sources 转换为列表
+    sources_list = [s.strip() for s in sources.split(",") if s.strip()]
+    if not sources_list:
+        sources_list = ["web"]
 
     # 尝试各个配置
     custom_msg = "服务异常"
@@ -746,17 +745,17 @@ async def web_search_util(
                 )
 
                 logger.info(
-                    f"使用 Firecrawl 搜索: query={query}, sources={sources}, limit={limit}"
+                    f"使用 Firecrawl 搜索: query={query}, sources={sources_list}, limit={limit}"
                 )
 
                 # 使用 Firecrawl v2 的 search 方法
                 result = await client.v2.search(
                     query=query,
-                    sources=sources,  # type: ignore
+                    sources=sources_list,  # type: ignore
                     limit=limit,
                     scrape_options=ScrapeOptions(
                         formats=['markdown', "summary"],
-                        only_main_content=True,
+                        only_main_content=only_main_content,
                         exclude_tags=["img", "a"],
                         parsers=[PDFParser(mode="auto")],
 
@@ -771,7 +770,7 @@ async def web_search_util(
                     combined_data.extend(result.news)
 
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
-                return [
+                result_data = [
                     {
                         "url": data.metadata.url,
                         "title": data.metadata.title,
@@ -780,6 +779,7 @@ async def web_search_util(
                     }
                     for data in combined_data
                 ]
+                return WebSearchResponse(data=result_data, code=0, msg="ok")
 
             except Exception as e:
                 error_msg = str(e)
@@ -788,4 +788,4 @@ async def web_search_util(
                 continue
 
     # 所有配置都失败
-    raise FireCrawlError(detail=custom_msg)
+    return WebSearchResponse(data=[], code=-1, msg=custom_msg)
