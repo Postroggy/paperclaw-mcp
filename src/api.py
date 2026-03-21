@@ -5,9 +5,7 @@ from fastapi import APIRouter
 from src.common import load_env_file
 from src.config import Config
 from src.exceptions import (
-    FeatureDisabledError,
     PaperSearchError,
-    PatentSearchError,
     SerpAPIError,
     ValidationError,
 )
@@ -15,12 +13,10 @@ from src.logger import logger
 from src.model import (
     FireCrawlRequest,
     PaperSearchRequest,
-    PatentSearchRequest,
     SerpAPISearchRequest,
 )
 from src.paper_search import search_papers as paper_search_search_papers
 from src.paper_search.config import Settings
-from src.patent_search import search_patents
 from src.util import firecrawl_scrape_util, realtime_search, stable_search
 
 router = APIRouter(prefix="/api")
@@ -194,59 +190,3 @@ async def paper_search(request: PaperSearchRequest):
         summary_enabled=request.summary_enabled,
     )
     return json.loads(result_json)
-
-
-@router.post(
-    "/patent_search",
-    operation_id="patent_search",
-    summary="专利搜索（多平台）",
-    description="""
-    专利搜索（多平台聚合）
-
-    Args:
-        {
-            "query": "Angiopep-2 LRP1",
-            "platforms": ["google_patents", "lens"],
-            "limit": 10,
-            "enable_rerank": false,
-            "enable_summary": false
-        }
-
-    Returns:
-        [
-            {
-                "title": "专利标题",
-                "abstract": "摘要",
-                "url": "落地页链接",
-                "patent_number": "专利号",
-                "assignee": "专利权人",
-                "filing_date": "申请日期",
-                "publication_date": "公开日期",
-                "agent_remark": "中文摘要/相关性说明（若启用 LLM）",
-                "source_platform": "google_patents | lens"
-            }
-        ]
-    """,
-)
-async def patent_search(request: PatentSearchRequest):
-    """专利搜索 API"""
-    if not Config.PATENTSEARCH_ENABLED:
-        raise FeatureDisabledError(feature="专利搜索功能")
-
-    logger.info(
-        "向 PatentSearch 发送请求: query_len={} platforms={} limit={} rerank={} summary={}",
-        len(request.query),
-        request.platforms,
-        request.limit,
-        request.enable_rerank,
-        request.enable_summary,
-    )
-
-    results = await search_patents(
-        query=request.query,
-        platforms=request.platforms,
-        limit=request.limit,
-        enable_rerank=request.enable_rerank,
-        enable_summary=request.enable_summary,
-    )
-    return results

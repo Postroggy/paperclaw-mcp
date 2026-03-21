@@ -162,3 +162,25 @@ class WebSearchV2Response(BaseModel):
     code: int = Field(0, description="状态码: 0=成功, -1=失败")
     msg: str = Field("ok", description="响应消息")
     data: List[Dict[str, Any]] = Field(default_factory=list, description="搜索结果")
+
+
+class PatentSearchResultItem(BaseModel):
+    """PatentSearch 搜索结果项"""
+
+    title: str = Field(..., description="专利标题")
+    abstract: str = Field("", description="摘要")
+    url: str = Field(..., description="落地页链接")
+    patent_number: str = Field("", description="专利号")
+    assignee: str = Field("", description="专利权人")
+    filing_date: str = Field("", description="申请日期")
+    publication_date: str = Field("", description="公开日期")
+    agent_remark: str = Field("", description="中文摘要/相关性说明（若启用 LLM）")
+    source_platform: str = Field(..., description="来源平台: google_patents | lens")
+
+
+class PatentSearchV2Response(BaseModel):
+    """PatentSearch v2 标准响应格式"""
+
+    code: int = Field(0, description="状态码: 0=成功, -1=失败")
+    msg: str = Field("ok", description="响应消息")
+    data: List[Dict[str, Any]] = Field(default_factory=list, description="专利搜索结果")
