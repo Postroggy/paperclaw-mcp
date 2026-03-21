@@ -17,13 +17,11 @@ from src.model import (
     PaperSearchRequest,
     PatentSearchRequest,
     SerpAPISearchRequest,
-    WebSearchRequest,
-    WebSearchResponse,
 )
 from src.paper_search import search_papers as paper_search_search_papers
 from src.paper_search.config import Settings
 from src.patent_search import search_patents
-from src.util import firecrawl_scrape_util, realtime_search, stable_search, web_search_util
+from src.util import firecrawl_scrape_util, realtime_search, stable_search
 
 router = APIRouter(prefix="/api")
 
@@ -115,46 +113,6 @@ async def serpapi_search(request: SerpAPISearchRequest):
 async def firecrawl_crawl(request: FireCrawlRequest):
     logger.info(f"向 Crawl 发送请求: {request.model_dump()}")
     return await firecrawl_scrape_util(url=request.url, parse_pdf=request.parse_pdf)
-
-
-@router.post(
-    "/web_search",
-    operation_id="web_search",
-    summary="使用 FireCrawl 执行网络搜索",
-    description="""
-    使用 FireCrawl 搜索 API 执行网络搜索
-
-    Args:
-        {
-            "query": "搜索关键词",
-            "sources": ["web", "news"],  // 可选
-            "limit": 10,  // 可选，默认10
-            "only_main_content": true  // 可选，默认true
-        }
-
-    Returns:
-        [
-            {
-                "url": "链接",
-                "title": "标题",
-                "markdown": "内容markdown",
-                "summary": "摘要",
-            }
-        ]
-    """,
-)
-async def web_search(request: WebSearchRequest):
-    logger.info(f"向 WebSearch 发送请求: {request.model_dump()}")
-    # 将列表转换为逗号分隔字符串（用于缓存）
-    sources_str = ",".join(request.sources or ["web", "news"])
-
-    response = await web_search_util(
-        query=request.query,
-        sources=sources_str,
-        limit=request.limit,
-        only_main_content=request.only_main_content,
-    )
-    return response.model_dump()
 
 
 @router.post(

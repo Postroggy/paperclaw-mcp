@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi_mcp import FastApiMCP
 
 from src.api import router
+from src.api_v2 import router as v2_router
 from src.config import Config
 from src.pdf_service import router as pdf_router
 from src.logger import logger
@@ -39,6 +40,7 @@ app.add_middleware(ErrorHandlingMiddleware)
 app.add_middleware(LoggingMiddleware)
 
 app.include_router(router)
+app.include_router(v2_router)
 if pdf_router is not None:
     app.include_router(pdf_router, prefix="/api")
 else:
