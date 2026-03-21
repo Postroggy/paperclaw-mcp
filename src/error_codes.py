@@ -2,6 +2,7 @@
 
 定义了标准的错误码和对应的响应模型，简化 API 端点的错误处理。
 """
+
 from enum import IntEnum
 from typing import Any, Dict, List
 
@@ -20,6 +21,7 @@ class ErrorCode(IntEnum):
       - 35xx: PaperSearch 相关
       - 36xx: PatentSearch 相关
     """
+
     SUCCESS = 0
 
     # 客户端错误 (1xxx)
@@ -86,6 +88,7 @@ ERROR_MESSAGES: Dict[ErrorCode, str] = {
 
 class V2Response(BaseModel):
     """v2 API 标准响应基类"""
+
     code: int = ErrorCode.SUCCESS
     msg: str = ERROR_MESSAGES[ErrorCode.SUCCESS]
     data: List[Dict[str, Any]] = []
@@ -103,6 +106,7 @@ class SuccessResponse(V2Response):
     Example:
         return SuccessResponse(data=[{"url": "...", "title": "..."}])
     """
+
     code: int = ErrorCode.SUCCESS
     msg: str = ERROR_MESSAGES[ErrorCode.SUCCESS]
 
@@ -111,7 +115,7 @@ class SuccessResponse(V2Response):
             code=ErrorCode.SUCCESS,
             msg=ERROR_MESSAGES[ErrorCode.SUCCESS],
             data=data or [],
-            **kwargs
+            **kwargs,
         )
 
 
@@ -120,30 +124,35 @@ class SuccessResponse(V2Response):
 
 class InvalidParamResponse(V2Response):
     """参数无效响应"""
+
     code: int = ErrorCode.INVALID_PARAM
     msg: str = ERROR_MESSAGES[ErrorCode.INVALID_PARAM]
 
 
 class MissingParamResponse(V2Response):
     """缺少必需参数响应"""
+
     code: int = ErrorCode.MISSING_PARAM
     msg: str = ERROR_MESSAGES[ErrorCode.MISSING_PARAM]
 
 
 class QueryTooLongResponse(V2Response):
     """查询字符串过长响应"""
+
     code: int = ErrorCode.QUERY_TOO_LONG
     msg: str = ERROR_MESSAGES[ErrorCode.QUERY_TOO_LONG]
 
 
 class InvalidLimitResponse(V2Response):
     """limit 参数超出范围响应"""
+
     code: int = ErrorCode.INVALID_LIMIT
     msg: str = ERROR_MESSAGES[ErrorCode.INVALID_LIMIT]
 
 
 class InvalidSourcesResponse(V2Response):
     """sources 参数无效响应"""
+
     code: int = ErrorCode.INVALID_SOURCES
     msg: str = ERROR_MESSAGES[ErrorCode.INVALID_SOURCES]
 
@@ -153,18 +162,21 @@ class InvalidSourcesResponse(V2Response):
 
 class InternalErrorResponse(V2Response):
     """服务器内部错误响应"""
+
     code: int = ErrorCode.INTERNAL_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.INTERNAL_ERROR]
 
 
 class ConfigErrorResponse(V2Response):
     """配置错误响应"""
+
     code: int = ErrorCode.CONFIG_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.CONFIG_ERROR]
 
 
 class FeatureDisabledResponse(V2Response):
     """功能未启用响应"""
+
     code: int = ErrorCode.FEATURE_DISABLED
     msg: str = ERROR_MESSAGES[ErrorCode.FEATURE_DISABLED]
 
@@ -174,65 +186,76 @@ class FeatureDisabledResponse(V2Response):
 
 class ExternalServiceErrorResponse(V2Response):
     """外部服务调用失败响应"""
+
     code: int = ErrorCode.EXTERNAL_SERVICE_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.EXTERNAL_SERVICE_ERROR]
 
 
 class FireCrawlConfigErrorResponse(V2Response):
     """FireCrawl 配置错误响应"""
+
     code: int = ErrorCode.FIRECRAWL_CONFIG_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.FIRECRAWL_CONFIG_ERROR]
 
 
 class FireCrawlDNSErrorResponse(V2Response):
     """DNS 解析失败响应"""
+
     code: int = ErrorCode.FIRECRAWL_DNS_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.FIRECRAWL_DNS_ERROR]
 
 
 class FireCrawlFileTooLargeResponse(V2Response):
     """文件大小超限响应"""
+
     code: int = ErrorCode.FIRECRAWL_FILE_TOO_LARGE
     msg: str = ERROR_MESSAGES[ErrorCode.FIRECRAWL_FILE_TOO_LARGE]
 
 
 class FireCrawlScrapeErrorResponse(V2Response):
     """网页爬取失败响应"""
+
     code: int = ErrorCode.FIRECRAWL_SCRAPE_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.FIRECRAWL_SCRAPE_ERROR]
 
 
 class PaperSearchPlatformErrorResponse(V2Response):
     """文献搜索平台错误响应"""
+
     code: int = ErrorCode.PAPER_SEARCH_PLATFORM_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.PAPER_SEARCH_PLATFORM_ERROR]
 
 
 class PaperSearchTimeoutResponse(V2Response):
     """文献搜索超时响应"""
+
     code: int = ErrorCode.PAPER_SEARCH_TIMEOUT
     msg: str = ERROR_MESSAGES[ErrorCode.PAPER_SEARCH_TIMEOUT]
 
 
 class PaperSearchRateLimitResponse(V2Response):
     """文献搜索请求过频响应"""
+
     code: int = ErrorCode.PAPER_SEARCH_RATE_LIMIT
     msg: str = ERROR_MESSAGES[ErrorCode.PAPER_SEARCH_RATE_LIMIT]
 
 
 class PatentSearchPlatformErrorResponse(V2Response):
     """专利搜索平台错误响应"""
+
     code: int = ErrorCode.PATENT_SEARCH_PLATFORM_ERROR
     msg: str = ERROR_MESSAGES[ErrorCode.PATENT_SEARCH_PLATFORM_ERROR]
 
 
 class PatentSearchTimeoutResponse(V2Response):
     """专利搜索超时响应"""
+
     code: int = ErrorCode.PATENT_SEARCH_TIMEOUT
     msg: str = ERROR_MESSAGES[ErrorCode.PATENT_SEARCH_TIMEOUT]
 
 
 class PatentSearchRateLimitResponse(V2Response):
     """专利搜索请求过频响应"""
+
     code: int = ErrorCode.PATENT_SEARCH_RATE_LIMIT
     msg: str = ERROR_MESSAGES[ErrorCode.PATENT_SEARCH_RATE_LIMIT]

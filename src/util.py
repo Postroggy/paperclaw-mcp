@@ -602,9 +602,7 @@ async def firecrawl_scrape_util(
                 )
 
                 # 决定使用 v1 还是 v2
-                use_v1_for_pdf = (
-                    has_v1_client(client) and is_pdf and not parse_pdf
-                )
+                use_v1_for_pdf = has_v1_client(client) and is_pdf and not parse_pdf
 
                 if use_v1_for_pdf:
                     # v1: 获取原始 PDF (base64)
@@ -626,7 +624,7 @@ async def firecrawl_scrape_util(
                     if is_pdf:
                         scrape_options["parsers"] = [PDFParser(mode="auto")]
                     else:
-                        scrape_options['exclude_tags'] = ["img", "a"]
+                        scrape_options["exclude_tags"] = ["img", "a"]
 
                     logger.debug(f"使用 v2 API 爬取: {url}")
                     result = await client.scrape(url=url, **scrape_options)
@@ -763,19 +761,18 @@ async def web_search_util(
                     sources=sources_list,  # type: ignore
                     limit=limit,
                     scrape_options=ScrapeOptions(
-                        formats=['markdown', "summary"],
+                        formats=["markdown", "summary"],
                         only_main_content=only_main_content,
                         exclude_tags=["img", "a"],
                         parsers=[PDFParser(mode="auto")],
-
-                    )
+                    ),
                 )
 
                 # 组合所有来源的结果
                 combined_data = []
-                if hasattr(result, 'web') and result.web:
+                if hasattr(result, "web") and result.web:
                     combined_data.extend(result.web)
-                if hasattr(result, 'news') and result.news:
+                if hasattr(result, "news") and result.news:
                     combined_data.extend(result.news)
 
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
