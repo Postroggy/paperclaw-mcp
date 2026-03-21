@@ -145,3 +145,20 @@ class FireCrawlSuccessResponse(BaseModel):
 
     type: Literal["pdf", "markdown"] = Field(..., description="结果类型")
     content: str = Field(..., description="结果内容")
+
+
+class WebSearchResultItem(BaseModel):
+    """WebSearch 搜索结果项"""
+
+    url: str
+    title: str
+    markdown: str | None = Field(None, description="Markdown 格式内容")
+    summary: str | None = Field(None, description="摘要")
+
+
+class WebSearchV2Response(BaseModel):
+    """WebSearch v2 标准响应格式"""
+
+    code: int = Field(0, description="状态码: 0=成功, -1=失败")
+    msg: str = Field("ok", description="响应消息")
+    data: List[Dict[str, Any]] = Field(default_factory=list, description="搜索结果")

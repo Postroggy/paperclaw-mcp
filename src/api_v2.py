@@ -1,30 +1,10 @@
-from typing import Dict, List, Any
-
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from src.logger import logger
-from src.model import WebSearchRequest, WebSearchResponse
+from src.model import WebSearchRequest, WebSearchResponse, WebSearchV2Response
 from src.util import web_search_util
 
 router = APIRouter(prefix="/api/v2")
-
-
-class WebSearchResultItem(BaseModel):
-    """WebSearch 搜索结果项"""
-
-    url: str
-    title: str
-    markdown: str | None = None
-    summary: str | None = None
-
-
-class WebSearchV2Response(BaseModel):
-    """WebSearch v2 标准响应格式"""
-
-    code: int = 0
-    msg: str = "ok"
-    data: List[Dict[str, Any]] = []
 
 
 @router.post(
@@ -50,12 +30,12 @@ class WebSearchV2Response(BaseModel):
                                 "url": "https://example.com",
                                 "title": "示例标题",
                                 "markdown": "内容摘要...",
-                                "summary": "简短摘要"
+                                "summary": "简短摘要",
                             }
-                        ]
+                        ],
                     }
                 }
-            }
+            },
         }
     },
 )
