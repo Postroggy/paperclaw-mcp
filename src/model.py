@@ -2,6 +2,58 @@ from typing import Any, Dict, List, Literal, Union
 
 from pydantic import BaseModel, Field
 
+# v2 API 响应模型 - 重新导出以保持向后兼容
+from src.error_codes import (  # noqa: F401
+    ConfigErrorResponse,
+    ExternalServiceErrorResponse,
+    FeatureDisabledResponse,
+    FireCrawlConfigErrorResponse,
+    FireCrawlDNSErrorResponse,
+    FireCrawlFileTooLargeResponse,
+    FireCrawlScrapeErrorResponse,
+    InvalidLimitResponse,
+    InvalidParamResponse,
+    InvalidSourcesResponse,
+    InternalErrorResponse,
+    MissingParamResponse,
+    PaperSearchPlatformErrorResponse,
+    PaperSearchRateLimitResponse,
+    PaperSearchTimeoutResponse,
+    PatentSearchPlatformErrorResponse,
+    PatentSearchRateLimitResponse,
+    PatentSearchTimeoutResponse,
+    QueryTooLongResponse,
+    SuccessResponse,
+    V2Response,
+)
+
+__all__ = [
+    "V2Response",
+    "SuccessResponse",
+    # 客户端错误
+    "InvalidParamResponse",
+    "MissingParamResponse",
+    "QueryTooLongResponse",
+    "InvalidLimitResponse",
+    "InvalidSourcesResponse",
+    # 服务端错误
+    "InternalErrorResponse",
+    "ConfigErrorResponse",
+    "FeatureDisabledResponse",
+    # 外部服务错误
+    "ExternalServiceErrorResponse",
+    "FireCrawlConfigErrorResponse",
+    "FireCrawlDNSErrorResponse",
+    "FireCrawlFileTooLargeResponse",
+    "FireCrawlScrapeErrorResponse",
+    "PaperSearchPlatformErrorResponse",
+    "PaperSearchTimeoutResponse",
+    "PaperSearchRateLimitResponse",
+    "PatentSearchPlatformErrorResponse",
+    "PatentSearchTimeoutResponse",
+    "PatentSearchRateLimitResponse",
+]
+
 
 class SerpAPISearchRequest(BaseModel):
     """SerpAPI 搜索请求模型"""
@@ -30,6 +82,34 @@ class FireCrawlRequest(BaseModel):
 
     url: str = Field(..., description="爬取的网址")
     parse_pdf: bool = Field(default=True, description="是否解析 PDF")
+
+
+class WebSearchRequest(BaseModel):
+    """WebSearch 搜索请求模型"""
+
+    query: str = Field(..., description="搜索关键词")
+    sources: list[str] | None = Field(
+        default=["web", "news"],
+        description="数据源列表，可选: web, news",
+    )
+    limit: int = Field(
+        default=10,
+        ge=1,
+        le=100,
+        description="返回结果数量上限",
+    )
+    only_main_content: bool = Field(
+        default=True,
+        description="仅提取主要内容",
+    )
+
+
+class WebSearchResponse(BaseModel):
+    """WebSearch 标准响应模型"""
+
+    data: List[Dict[str, Any]] = Field(default_factory=list, description="搜索结果")
+    code: int = Field(default=0, description="状态码: 0=成功, -1=失败")
+    msg: str = Field(default="ok", description="响应消息")
 
 
 class PaperSearchRequest(BaseModel):
@@ -117,3 +197,33 @@ class FireCrawlSuccessResponse(BaseModel):
 
     type: Literal["pdf", "markdown"] = Field(..., description="结果类型")
     content: str = Field(..., description="结果内容")
+
+
+class WebSearchResultItem(BaseModel):
+    """WebSearch 搜索结果项"""
+
+    url: str
+    title: str
+    markdown: str | None = Field(None, description="Markdown 格式内容")
+    summary: str | None = Field(None, description="摘要")
+
+
+class PatentSearchResultItem(BaseModel):
+    """PatentSearch 搜索结果项"""
+
+    title: str = Field(..., description="专利标题")
+    abstract: str = Field("", description="摘要")
+    url: str = Field(..., description="落地页链接")
+    patent_number: str = Field("", description="专利号")
+    assignee: str = Field("", description="专利权人")
+    filing_date: str = Field("", description="申请日期")
+    publication_date: str = Field("", description="公开日期")
+    agent_remark: str = Field("", description="中文摘要/相关性说明（若启用 LLM）")
+    source_platform: str = Field(..., description="来源平台: google_patents | lens")
+
+
+# v2 API 响应模型已迁移至 src/error_codes.py
+# 从 error_codes 导入:
+# - SuccessResponse
+# - V2Response (基类)
+# - 各种错误响应类
