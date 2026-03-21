@@ -778,10 +778,10 @@ async def web_search_util(
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
                 result_data = [
                     {
-                        "url": data.metadata.url,
-                        "title": data.metadata.title,
-                        "markdown": data.markdown,
-                        "summary": data.summary,
+                        "url": data.metadata.url or "",
+                        "title": data.metadata.title or "",
+                        "markdown": data.markdown or "",
+                        "summary": data.summary or "",
                     }
                     for data in combined_data
                 ]
