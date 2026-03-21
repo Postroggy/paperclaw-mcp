@@ -10,9 +10,18 @@ from firecrawl import AsyncFirecrawl
 from firecrawl.v2.types import PDFParser, ScrapeOptions
 
 from src.config import Config
+from src.error_codes import (
+    ConfigErrorResponse,
+    FireCrawlConfigErrorResponse,
+    FireCrawlDNSErrorResponse,
+    FireCrawlFileTooLargeResponse,
+    FireCrawlScrapeErrorResponse,
+    SuccessResponse,
+    V2Response,
+)
 from src.exceptions import FireCrawlError, SerpAPIError
 from src.logger import logger
-from src.model import FireCrawlSuccessResponse, WebSearchResponse
+from src.model import FireCrawlSuccessResponse
 
 SERPAPI_API_KEYS = Config.SERPAPI_API_KEY.split(",")
 SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
@@ -671,7 +680,7 @@ async def web_search_util(
     sources: str = "web,news",
     limit: int = 10,
     only_main_content: bool = True,
-) -> WebSearchResponse:
+) -> V2Response:
     """
     使用 Firecrawl 搜索 API 执行网络搜索（带缓存）
 
@@ -682,7 +691,7 @@ async def web_search_util(
         only_main_content: 是否仅提取主要内容
 
     Returns:
-        WebSearchResponse: 标准响应格式 {"data": [...], "code": 0, "msg": "ok"}
+        V2Response: 标准响应格式 {"data": [...], "code": 0, "msg": "ok"}
     """
     # 构建配置列表
     firecrawl_configs: list[FireCrawlConfig] = []
@@ -726,7 +735,7 @@ async def web_search_util(
                     )
 
     if not firecrawl_configs:
-        return WebSearchResponse(data=[], code=-1, msg="配置异常")
+        return FireCrawlConfigErrorResponse()
 
     # 将字符串 sources 转换为列表
     sources_list = [s.strip() for s in sources.split(",") if s.strip()]
@@ -779,13 +788,18 @@ async def web_search_util(
                     }
                     for data in combined_data
                 ]
-                return WebSearchResponse(data=result_data, code=0, msg="ok")
+                return SuccessResponse(data=result_data)
 
             except Exception as e:
                 error_msg = str(e)
                 logger.error(f"FireCrawl[{config_obj.api_url}] 搜索错误: {error_msg}")
-                custom_msg = "搜索失败"
+
+                # 根据错误消息类型返回具体错误
+                if "DNS resolution failed" in error_msg:
+                    return FireCrawlDNSErrorResponse()
+                if "File size exceeds" in error_msg:
+                    return FireCrawlFileTooLargeResponse()
                 continue
 
     # 所有配置都失败
-    return WebSearchResponse(data=[], code=-1, msg=custom_msg)
+    return FireCrawlScrapeErrorResponse()

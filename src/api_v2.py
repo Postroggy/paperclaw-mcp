@@ -1,15 +1,13 @@
 from fastapi import APIRouter
 
 from src.config import Config
-from src.exceptions import FeatureDisabledError
-from src.logger import logger
-from src.model import (
-    PatentSearchRequest,
-    PatentSearchV2Response,
-    WebSearchRequest,
-    WebSearchResponse,
-    WebSearchV2Response,
+from src.error_codes import (
+    FeatureDisabledResponse,
+    SuccessResponse,
+    V2Response,
 )
+from src.logger import logger
+from src.model import PatentSearchRequest, WebSearchRequest
 from src.patent_search import search_patents
 from src.util import web_search_util
 
@@ -51,7 +49,7 @@ router = APIRouter(prefix="/api/v2")
 
     **注意**：v2 版本返回标准响应格式 `{code, msg, data}`，与直接返回数据的 v1 接口（如 `/api/serpapi`）不同。
     """,
-    response_model=WebSearchV2Response,
+    response_model=V2Response,
     responses={
         200: {
             "description": "搜索成功",
@@ -74,7 +72,7 @@ router = APIRouter(prefix="/api/v2")
         }
     },
 )
-async def web_search(request: WebSearchRequest) -> WebSearchResponse:
+async def web_search(request: WebSearchRequest) -> V2Response:
     """执行网络搜索并返回标准格式响应"""
     logger.info(f"向 WebSearch 发送请求: {request.model_dump()}")
     sources_str = ",".join(request.sources or ["web", "news"])
@@ -129,7 +127,7 @@ async def web_search(request: WebSearchRequest) -> WebSearchResponse:
 
     **注意**：v2 版本返回标准响应格式 `{code, msg, data}`，与直接返回数据的 v1 接口（如 `/api/serpapi`）不同。
     """,
-    response_model=PatentSearchV2Response,
+    response_model=V2Response,
     responses={
         200: {
             "description": "搜索成功",
@@ -157,10 +155,10 @@ async def web_search(request: WebSearchRequest) -> WebSearchResponse:
         }
     },
 )
-async def patent_search(request: PatentSearchRequest) -> PatentSearchV2Response:
+async def patent_search(request: PatentSearchRequest) -> V2Response:
     """执行专利搜索并返回标准格式响应"""
     if not Config.PATENTSEARCH_ENABLED:
-        raise FeatureDisabledError(feature="专利搜索功能")
+        return FeatureDisabledResponse()
 
     logger.info(
         "向 PatentSearch 发送请求: query_len={} platforms={} limit={} rerank={} summary={}",
@@ -178,4 +176,4 @@ async def patent_search(request: PatentSearchRequest) -> PatentSearchV2Response:
         enable_rerank=request.enable_rerank,
         enable_summary=request.enable_summary,
     )
-    return PatentSearchV2Response(code=0, msg="ok", data=results)
+    return SuccessResponse(data=results)

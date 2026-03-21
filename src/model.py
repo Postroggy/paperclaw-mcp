@@ -2,6 +2,58 @@ from typing import Any, Dict, List, Literal, Union
 
 from pydantic import BaseModel, Field
 
+# v2 API 响应模型 - 重新导出以保持向后兼容
+from src.error_codes import (  # noqa: F401
+    ConfigErrorResponse,
+    ExternalServiceErrorResponse,
+    FeatureDisabledResponse,
+    FireCrawlConfigErrorResponse,
+    FireCrawlDNSErrorResponse,
+    FireCrawlFileTooLargeResponse,
+    FireCrawlScrapeErrorResponse,
+    InvalidLimitResponse,
+    InvalidParamResponse,
+    InvalidSourcesResponse,
+    InternalErrorResponse,
+    MissingParamResponse,
+    PaperSearchPlatformErrorResponse,
+    PaperSearchRateLimitResponse,
+    PaperSearchTimeoutResponse,
+    PatentSearchPlatformErrorResponse,
+    PatentSearchRateLimitResponse,
+    PatentSearchTimeoutResponse,
+    QueryTooLongResponse,
+    SuccessResponse,
+    V2Response,
+)
+
+__all__ = [
+    "V2Response",
+    "SuccessResponse",
+    # 客户端错误
+    "InvalidParamResponse",
+    "MissingParamResponse",
+    "QueryTooLongResponse",
+    "InvalidLimitResponse",
+    "InvalidSourcesResponse",
+    # 服务端错误
+    "InternalErrorResponse",
+    "ConfigErrorResponse",
+    "FeatureDisabledResponse",
+    # 外部服务错误
+    "ExternalServiceErrorResponse",
+    "FireCrawlConfigErrorResponse",
+    "FireCrawlDNSErrorResponse",
+    "FireCrawlFileTooLargeResponse",
+    "FireCrawlScrapeErrorResponse",
+    "PaperSearchPlatformErrorResponse",
+    "PaperSearchTimeoutResponse",
+    "PaperSearchRateLimitResponse",
+    "PatentSearchPlatformErrorResponse",
+    "PatentSearchTimeoutResponse",
+    "PatentSearchRateLimitResponse",
+]
+
 
 class SerpAPISearchRequest(BaseModel):
     """SerpAPI 搜索请求模型"""
@@ -156,14 +208,6 @@ class WebSearchResultItem(BaseModel):
     summary: str | None = Field(None, description="摘要")
 
 
-class WebSearchV2Response(BaseModel):
-    """WebSearch v2 标准响应格式"""
-
-    code: int = Field(0, description="状态码: 0=成功, -1=失败")
-    msg: str = Field("ok", description="响应消息")
-    data: List[Dict[str, Any]] = Field(default_factory=list, description="搜索结果")
-
-
 class PatentSearchResultItem(BaseModel):
     """PatentSearch 搜索结果项"""
 
@@ -178,9 +222,8 @@ class PatentSearchResultItem(BaseModel):
     source_platform: str = Field(..., description="来源平台: google_patents | lens")
 
 
-class PatentSearchV2Response(BaseModel):
-    """PatentSearch v2 标准响应格式"""
-
-    code: int = Field(0, description="状态码: 0=成功, -1=失败")
-    msg: str = Field("ok", description="响应消息")
-    data: List[Dict[str, Any]] = Field(default_factory=list, description="专利搜索结果")
+# v2 API 响应模型已迁移至 src/error_codes.py
+# 从 error_codes 导入:
+# - SuccessResponse
+# - V2Response (基类)
+# - 各种错误响应类
