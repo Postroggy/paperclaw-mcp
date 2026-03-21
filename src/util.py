@@ -21,7 +21,7 @@ from src.error_codes import (
 )
 from src.exceptions import FireCrawlError, SerpAPIError
 from src.logger import logger
-from src.model import FireCrawlSuccessResponse
+from src.model import FireCrawlSuccessResponse, WebSearchResultItem
 
 SERPAPI_API_KEYS = Config.SERPAPI_API_KEY.split(",")
 SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
@@ -777,12 +777,12 @@ async def web_search_util(
 
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
                 result_data = [
-                    {
-                        "url": data.metadata.url or "",
-                        "title": data.metadata.title or "",
-                        "markdown": data.markdown or "",
-                        "summary": data.summary or "",
-                    }
+                    WebSearchResultItem(
+                        url=data.metadata.url or "",
+                        title=data.metadata.title or "",
+                        markdown=data.markdown or "",
+                        summary=data.summary or "",
+                    )
                     for data in combined_data
                 ]
                 return SuccessResponse(data=result_data)

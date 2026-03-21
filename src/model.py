@@ -202,10 +202,10 @@ class FireCrawlSuccessResponse(BaseModel):
 class WebSearchResultItem(BaseModel):
     """WebSearch 搜索结果项"""
 
-    url: str
-    title: str
-    markdown: str | None = Field(None, description="Markdown 格式内容")
-    summary: str | None = Field(None, description="摘要")
+    url: str = Field(..., description="链接地址")
+    title: str = Field(..., description="标题")
+    markdown: str = Field("", description="Markdown 格式内容")
+    summary: str = Field("", description="摘要")
 
 
 class PatentSearchResultItem(BaseModel):
