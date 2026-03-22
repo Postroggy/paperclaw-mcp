@@ -1,11 +1,13 @@
 from fastapi import APIRouter
 
 from src.config import Config
+from src.error_codes import ERROR_MESSAGES, ErrorCode
 from src.error_codes import (
     FeatureDisabledResponse,
     SuccessResponse,
     V2Response,
 )
+from src.exceptions import V2APIError
 from src.logger import logger
 from src.model import PatentSearchRequest, WebSearchRequest
 from src.patent_search import search_patents
@@ -158,7 +160,11 @@ async def web_search(request: WebSearchRequest) -> V2Response:
 async def patent_search(request: PatentSearchRequest) -> V2Response:
     """执行专利搜索并返回标准格式响应"""
     if not Config.PATENTSEARCH_ENABLED:
-        return FeatureDisabledResponse()
+        raise V2APIError(
+            code=ErrorCode.FEATURE_DISABLED,
+            msg=ERROR_MESSAGES[ErrorCode.FEATURE_DISABLED],
+            status_code=503,
+        )
 
     logger.info(
         "向 PatentSearch 发送请求: query_len={} platforms={} limit={} rerank={} summary={}",

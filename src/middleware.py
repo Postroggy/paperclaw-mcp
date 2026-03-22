@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
+from src.exceptions import V2APIError
 from src.logger import logger
 
 
@@ -31,6 +32,16 @@ class ErrorHandlingMiddleware(BaseHTTPMiddleware):
         try:
             response = await call_next(request)
             return response
+        except V2APIError as e:
+            # v2 API 业务异常，返回 {code, msg, data: []}
+            logger.warning(
+                f"V2APIError: method={request.method} path={request.url.path} "
+                f"code={e.code} msg={e.msg}"
+            )
+            return JSONResponse(
+                status_code=e.status_code,
+                content={"code": e.code, "msg": e.msg, "data": []},
+            )
         except HTTPException as e:
             # HTTPException 记录日志后返回其状态码和详情
             logger.warning(

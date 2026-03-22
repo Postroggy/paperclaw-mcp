@@ -11,7 +11,8 @@ from firecrawl.v2.types import PDFParser, ScrapeOptions
 
 from src.config import Config
 from src.error_codes import (
-    ConfigErrorResponse,
+    ERROR_MESSAGES,
+    ErrorCode,
     FireCrawlConfigErrorResponse,
     FireCrawlDNSErrorResponse,
     FireCrawlFileTooLargeResponse,
@@ -19,7 +20,7 @@ from src.error_codes import (
     SuccessResponse,
     V2Response,
 )
-from src.exceptions import FireCrawlError, SerpAPIError
+from src.exceptions import FireCrawlError, SerpAPIError, V2APIError
 from src.logger import logger
 from src.model import FireCrawlSuccessResponse, WebSearchResultItem
 
@@ -733,7 +734,11 @@ async def web_search_util(
                     )
 
     if not firecrawl_configs:
-        return FireCrawlConfigErrorResponse()
+        raise V2APIError(
+            code=ErrorCode.FIRECRAWL_CONFIG_ERROR,
+            msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_CONFIG_ERROR],
+            status_code=503,
+        )
 
     # 将字符串 sources 转换为列表
     sources_list = [s.strip() for s in sources.split(",") if s.strip()]
@@ -793,10 +798,22 @@ async def web_search_util(
 
                 # 根据错误消息类型返回具体错误
                 if "DNS resolution failed" in error_msg:
-                    return FireCrawlDNSErrorResponse()
+                    raise V2APIError(
+                        code=ErrorCode.FIRECRAWL_DNS_ERROR,
+                        msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_DNS_ERROR],
+                        status_code=503,
+                    )
                 if "File size exceeds" in error_msg:
-                    return FireCrawlFileTooLargeResponse()
+                    raise V2APIError(
+                        code=ErrorCode.FIRECRAWL_FILE_TOO_LARGE,
+                        msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_FILE_TOO_LARGE],
+                        status_code=503,
+                    )
                 continue
 
     # 所有配置都失败
-    return FireCrawlScrapeErrorResponse()
+    raise V2APIError(
+        code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
+        msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_SCRAPE_ERROR],
+        status_code=502,
+    )
