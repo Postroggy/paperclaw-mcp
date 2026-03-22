@@ -786,7 +786,7 @@ async def web_search_util(
                         title=data.metadata.title or "",
                         markdown=data.markdown or "",
                         summary=data.summary or "",
-                    )
+                    ).model_dump()
                     for data in combined_data
                 ]
                 return SuccessResponse(data=result_data)
