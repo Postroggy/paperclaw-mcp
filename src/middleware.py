@@ -33,13 +33,12 @@ class ErrorHandlingMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
         except V2APIError as e:
-            # v2 API 业务异常，返回 {code, msg, data: []}
+            # v2 API 业务异常，返回 HTTP 200，通过 code 字段表示业务错误
             logger.warning(
                 f"V2APIError: method={request.method} path={request.url.path} "
                 f"code={e.code} msg={e.msg}"
             )
             return JSONResponse(
-                status_code=e.status_code,
                 content={"code": e.code, "msg": e.msg, "data": []},
             )
         except HTTPException as e:
