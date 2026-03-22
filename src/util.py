@@ -737,7 +737,6 @@ async def web_search_util(
         raise V2APIError(
             code=ErrorCode.FIRECRAWL_CONFIG_ERROR,
             msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_CONFIG_ERROR],
-            status_code=503,
         )
 
     # 将字符串 sources 转换为列表
@@ -801,13 +800,11 @@ async def web_search_util(
                     raise V2APIError(
                         code=ErrorCode.FIRECRAWL_DNS_ERROR,
                         msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_DNS_ERROR],
-                        status_code=503,
                     )
                 if "File size exceeds" in error_msg:
                     raise V2APIError(
                         code=ErrorCode.FIRECRAWL_FILE_TOO_LARGE,
                         msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_FILE_TOO_LARGE],
-                        status_code=503,
                     )
                 continue
 
@@ -815,5 +812,4 @@ async def web_search_util(
     raise V2APIError(
         code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
         msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_SCRAPE_ERROR],
-        status_code=502,
     )

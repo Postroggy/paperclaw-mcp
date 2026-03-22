@@ -163,7 +163,6 @@ async def patent_search(request: PatentSearchRequest) -> V2Response:
         raise V2APIError(
             code=ErrorCode.FEATURE_DISABLED,
             msg=ERROR_MESSAGES[ErrorCode.FEATURE_DISABLED],
-            status_code=503,
         )
 
     logger.info(
