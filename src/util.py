@@ -787,7 +787,7 @@ async def web_search_util(
                 )
 
                 async with httpx.AsyncClient(
-                    timeout=httpx.Timeout(config_obj.timeout, connect=10.0)
+                    timeout=httpx.Timeout(300.0, connect=10.0)
                 ) as client:
                     response = await client.post(
                         api_url, json=payload, headers=headers
