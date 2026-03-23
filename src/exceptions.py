@@ -83,9 +83,7 @@ class PatentSearchError(ExternalServiceError):
 
 
 # v2 API 业务异常
-
-
-class V2APIError(APIError):
+class V2APIError(Exception):
     """v2 API 业务异常，携带错误码
 
     用于 api_v2 接口的错误处理，异常会被中间件捕获并返回 v2 格式响应：
@@ -101,5 +99,4 @@ class V2APIError(APIError):
     def __init__(self, code: int, msg: str):
         self.code = code
         self.msg = msg
-        # HTTP 状态码固定为 200，通过业务 code 区分成功/失败
-        super().__init__(status_code=200, detail=msg)
+        super().__init__(f"[{code}] {msg}")
