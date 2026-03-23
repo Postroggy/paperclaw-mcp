@@ -7,7 +7,14 @@ from urllib.parse import urlparse
 import httpx
 from async_lru import alru_cache
 from firecrawl import AsyncFirecrawl
-from firecrawl.v2.types import PDFParser, ScrapeOptions
+from firecrawl.v2.types import (
+    Document,
+    PDFParser,
+    ScrapeOptions,
+    SearchData,
+    SearchResultNews,
+    SearchResultWeb,
+)
 
 from src.config import Config
 from src.error_codes import (
@@ -760,7 +767,8 @@ async def web_search_util(
                 )
 
                 # 使用 Firecrawl v2 的 search 方法
-                result = await client.v2.search(
+                # 返回类型为 SearchData，直接包含 web/news/images 字段
+                result: SearchData = await client.v2.search(
                     query=query,
                     sources=sources_list,  # type: ignore
                     limit=limit,
@@ -772,23 +780,52 @@ async def web_search_util(
                     ),
                 )
 
-                # 组合所有来源的结果
-                combined_data = []
-                if hasattr(result, "web") and result.web:
+                # 从 SearchData 中提取结果
+                # web: List[SearchResultWeb | Document]
+                # news: List[SearchResultNews | Document]
+                combined_data: list[SearchResultWeb | SearchResultNews | Document] = []
+
+                if result.web:
                     combined_data.extend(result.web)
-                if hasattr(result, "news") and result.news:
+                if result.news:
                     combined_data.extend(result.news)
 
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
-                result_data = [
-                    WebSearchResultItem(
-                        url=data.metadata.url or "",
-                        title=data.metadata.title or "",
-                        markdown=data.markdown or "",
-                        summary=data.summary or "",
-                    ).model_dump()
-                    for data in combined_data
-                ]
+
+                # 根据不同类型提取数据
+                result_data = []
+                for data in combined_data:
+                    if isinstance(data, Document):
+                        # Document 类型：包含完整的 markdown、summary、metadata
+                        result_data.append(
+                            WebSearchResultItem(
+                                url=data.metadata.url or "",
+                                title=data.metadata.title or "",
+                                markdown=data.markdown or "",
+                                summary=data.summary or "",
+                            ).model_dump()
+                        )
+                    elif isinstance(data, SearchResultWeb):
+                        # SearchResultWeb 类型：url、title、description
+                        result_data.append(
+                            WebSearchResultItem(
+                                url=data.url,
+                                title=data.title or "",
+                                markdown="",
+                                summary=data.description or "",
+                            ).model_dump()
+                        )
+                    elif isinstance(data, SearchResultNews):
+                        # SearchResultNews 类型：url、title、snippet
+                        result_data.append(
+                            WebSearchResultItem(
+                                url=data.url or "",
+                                title=data.title or "",
+                                markdown="",
+                                summary=data.snippet or "",
+                            ).model_dump()
+                        )
+
                 return SuccessResponse(data=result_data)
 
             except Exception as e:
