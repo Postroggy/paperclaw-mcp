@@ -2,7 +2,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, HTTPStatusError, ConnectError, TimeoutException
 
 from src.error_codes import ErrorCode
 from src.exceptions import V2APIError
@@ -16,25 +16,38 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_basic_success(self) -> None:
         """测试基本搜索成功"""
-        mock_result = MagicMock()
-        mock_result.web = [
-            MagicMock(
-                metadata=MagicMock(url="https://example.com/1", title="Result 1"),
-                markdown="Content 1",
-                summary="Summary 1"
-            ),
-            MagicMock(
-                metadata=MagicMock(url="https://example.com/2", title="Result 2"),
-                markdown="Content 2",
-                summary="Summary 2"
-            ),
-        ]
-        mock_result.news = []
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [
+                    {
+                        "url": "https://example.com/1",
+                        "title": "Result 1",
+                        "markdown": "Content 1",
+                        "summary": "Summary 1"
+                    },
+                    {
+                        "url": "https://example.com/2",
+                        "title": "Result 2",
+                        "markdown": "Content 2",
+                        "summary": "Summary 2"
+                    },
+                ],
+                "news": []
+            }
+        }
 
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(return_value=mock_result)
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -59,20 +72,32 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_with_news_source(self) -> None:
         """测试包含新闻源的搜索"""
-        mock_result = MagicMock()
-        mock_result.web = []
-        mock_result.news = [
-            MagicMock(
-                metadata=MagicMock(url="https://news.example.com/1", title="News 1"),
-                markdown="News content 1",
-                summary="News summary 1"
-            ),
-        ]
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [],
+                "news": [
+                    {
+                        "url": "https://news.example.com/1",
+                        "title": "News 1",
+                        "markdown": "News content 1",
+                        "summary": "News summary 1"
+                    },
+                ]
+            }
+        }
 
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(return_value=mock_result)
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -95,26 +120,39 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_combined_sources(self) -> None:
         """测试组合多个数据源"""
-        mock_result = MagicMock()
-        mock_result.web = [
-            MagicMock(
-                metadata=MagicMock(url="https://web.example.com/1", title="Web 1"),
-                markdown="Web content",
-                summary="Web summary"
-            )
-        ]
-        mock_result.news = [
-            MagicMock(
-                metadata=MagicMock(url="https://news.example.com/1", title="News 1"),
-                markdown="News content",
-                summary="News summary"
-            )
-        ]
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [
+                    {
+                        "url": "https://web.example.com/1",
+                        "title": "Web 1",
+                        "markdown": "Web content",
+                        "summary": "Web summary"
+                    }
+                ],
+                "news": [
+                    {
+                        "url": "https://news.example.com/1",
+                        "title": "News 1",
+                        "markdown": "News content",
+                        "summary": "News summary"
+                    }
+                ]
+            }
+        }
 
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(return_value=mock_result)
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -135,14 +173,19 @@ class TestWebSearchUtil:
                     assert result_dict["code"] == 0
                     assert len(result_dict["data"]) == 2
 
-    async def test_web_search_util_dns_error(self) -> None:
-        """测试 DNS 解析错误"""
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+    async def test_web_search_util_404_error(self) -> None:
+        """测试 404 错误"""
+        mock_response = AsyncMock()
+        mock_response.status_code = 404
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(
-                side_effect=Exception("DNS resolution failed")
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.side_effect = HTTPStatusError(
+                "Not found", request=MagicMock(), response=mock_response
             )
-            mock_firecrawl_class.return_value = mock_client
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -156,16 +199,21 @@ class TestWebSearchUtil:
                     with pytest.raises(V2APIError) as exc_info:
                         await web_search_util(query="test", sources="web")
 
-                    assert exc_info.value.code == ErrorCode.FIRECRAWL_DNS_ERROR
+                    assert exc_info.value.code == ErrorCode.FIRECRAWL_SCRAPE_ERROR
 
-    async def test_web_search_util_file_too_large_error(self) -> None:
-        """测试文件过大错误"""
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+    async def test_web_search_util_413_error(self) -> None:
+        """测试 413 文件过大错误"""
+        mock_response = AsyncMock()
+        mock_response.status_code = 413
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(
-                side_effect=Exception("File size exceeds limit")
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.side_effect = HTTPStatusError(
+                "File too large", request=MagicMock(), response=mock_response
             )
-            mock_firecrawl_class.return_value = mock_client
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -179,7 +227,53 @@ class TestWebSearchUtil:
                     with pytest.raises(V2APIError) as exc_info:
                         await web_search_util(query="test", sources="web")
 
-                    assert exc_info.value.code == ErrorCode.FIRECRAWL_FILE_TOO_LARGE
+                    assert exc_info.value.code == ErrorCode.FIRECRAWL_SCRAPE_ERROR
+
+    async def test_web_search_util_connect_error(self) -> None:
+        """测试连接错误"""
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.side_effect = ConnectError("Connection failed")
+            mock_client_class.return_value = mock_client
+
+            with patch("src.util.Config") as mock_config:
+                with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
+                    mock_config.FIRECRAWL_SERVER = "https://api.firecrawl.io"
+                    mock_config.FIRECRAWL_TIMEOUT = 30
+                    mock_config.FIRECRAWL_PRIORITY = "CLOUD"
+                    mock_config.SELF_FIRECRAWL_SERVER = None
+                    mock_config.REALTIME_CACHE_MAXSIZE = 100
+                    mock_config.REALTIME_CACHE_TTL = 300
+
+                    with pytest.raises(V2APIError) as exc_info:
+                        await web_search_util(query="test", sources="web")
+
+                    assert exc_info.value.code == ErrorCode.FIRECRAWL_SCRAPE_ERROR
+
+    async def test_web_search_util_timeout_error(self) -> None:
+        """测试超时错误"""
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.side_effect = TimeoutException("Request timeout")
+            mock_client_class.return_value = mock_client
+
+            with patch("src.util.Config") as mock_config:
+                with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
+                    mock_config.FIRECRAWL_SERVER = "https://api.firecrawl.io"
+                    mock_config.FIRECRAWL_TIMEOUT = 30
+                    mock_config.FIRECRAWL_PRIORITY = "CLOUD"
+                    mock_config.SELF_FIRECRAWL_SERVER = None
+                    mock_config.REALTIME_CACHE_MAXSIZE = 100
+                    mock_config.REALTIME_CACHE_TTL = 300
+
+                    with pytest.raises(V2APIError) as exc_info:
+                        await web_search_util(query="test", sources="web")
+
+                    assert exc_info.value.code == ErrorCode.FIRECRAWL_SCRAPE_ERROR
 
     async def test_web_search_util_no_config(self) -> None:
         """测试没有配置时抛出错误"""
@@ -199,12 +293,12 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_all_configs_fail(self) -> None:
         """测试所有配置都失败"""
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(
-                side_effect=Exception("Connection failed")
-            )
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.side_effect = Exception("Connection failed")
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["key1", "key2"]):
@@ -222,14 +316,25 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_empty_results(self) -> None:
         """测试空结果"""
-        mock_result = MagicMock()
-        mock_result.web = []
-        mock_result.news = []
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [],
+                "news": []
+            }
+        }
 
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(return_value=mock_result)
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -252,14 +357,25 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_empty_sources(self) -> None:
         """测试空 sources 字符串"""
-        mock_result = MagicMock()
-        mock_result.web = []
-        mock_result.news = []
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [],
+                "news": []
+            }
+        }
 
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(return_value=mock_result)
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -281,19 +397,32 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_only_main_content_false(self) -> None:
         """测试 only_main_content=False"""
-        mock_result = MagicMock()
-        mock_result.web = [
-            MagicMock(
-                metadata=MagicMock(url="https://example.com/1", title="Result"),
-                markdown="Content",
-                summary="Summary"
-            )
-        ]
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [
+                    {
+                        "url": "https://example.com/1",
+                        "title": "Result",
+                        "markdown": "Content",
+                        "summary": "Summary"
+                    }
+                ],
+                "news": []
+            }
+        }
 
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(return_value=mock_result)
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -316,14 +445,25 @@ class TestWebSearchUtil:
 
     async def test_web_search_util_unicode_query(self) -> None:
         """测试 Unicode 查询"""
-        mock_result = MagicMock()
-        mock_result.web = []
-        mock_result.news = []
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [],
+                "news": []
+            }
+        }
 
-        with patch("src.util.AsyncFirecrawl") as mock_firecrawl_class:
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
             mock_client = AsyncMock()
-            mock_client.v2.search = AsyncMock(return_value=mock_result)
-            mock_firecrawl_class.return_value = mock_client
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
 
             with patch("src.util.Config") as mock_config:
                 with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
@@ -341,6 +481,141 @@ class TestWebSearchUtil:
 
                     result_dict = result.model_dump()
                     assert result_dict["code"] == 0
+
+    async def test_web_search_util_with_location(self) -> None:
+        """测试指定 location 参数"""
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [],
+                "news": []
+            }
+        }
+
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
+
+            with patch("src.util.Config") as mock_config:
+                with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
+                    mock_config.FIRECRAWL_SERVER = "https://api.firecrawl.io"
+                    mock_config.FIRECRAWL_TIMEOUT = 30
+                    mock_config.FIRECRAWL_PRIORITY = "CLOUD"
+                    mock_config.SELF_FIRECRAWL_SERVER = None
+                    mock_config.REALTIME_CACHE_MAXSIZE = 100
+                    mock_config.REALTIME_CACHE_TTL = 300
+
+                    result = await web_search_util(
+                        query="test",
+                        sources="web",
+                        location="USA",
+                    )
+
+                    result_dict = result.model_dump()
+                    assert result_dict["code"] == 0
+                    # 验证请求体中包含 location
+                    call_args = mock_client.post.call_args
+                    payload = call_args[1]["json"]
+                    assert payload["location"] == "USA"
+
+    async def test_web_search_util_chinese_query_auto_location(self) -> None:
+        """测试中文查询自动添加 China location"""
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [],
+                "news": []
+            }
+        }
+
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
+
+            with patch("src.util.Config") as mock_config:
+                with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
+                    mock_config.FIRECRAWL_SERVER = "https://api.firecrawl.io"
+                    mock_config.FIRECRAWL_TIMEOUT = 30
+                    mock_config.FIRECRAWL_PRIORITY = "CLOUD"
+                    mock_config.SELF_FIRECRAWL_SERVER = None
+                    mock_config.REALTIME_CACHE_MAXSIZE = 100
+                    mock_config.REALTIME_CACHE_TTL = 300
+
+                    result = await web_search_util(
+                        query="中文搜索",
+                        sources="web",
+                    )
+
+                    result_dict = result.model_dump()
+                    assert result_dict["code"] == 0
+                    # 验证请求体中自动添加了 location: China
+                    call_args = mock_client.post.call_args
+                    payload = call_args[1]["json"]
+                    assert payload["location"] == "China"
+
+    async def test_web_search_util_result_without_markdown(self) -> None:
+        """测试不包含 markdown 的结果（只有 description/snippet）"""
+        mock_response_data = {
+            "success": True,
+            "data": {
+                "web": [
+                    {
+                        "url": "https://example.com/1",
+                        "title": "Result",
+                        "description": "A brief description"
+                    }
+                ],
+                "news": []
+            }
+        }
+
+        mock_response = AsyncMock(spec=["json", "raise_for_status"])
+        mock_response.status_code = 200
+        mock_response.json.return_value = mock_response_data
+        mock_response.raise_for_status = MagicMock()
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.__aenter__.return_value = mock_client
+            mock_client.__aexit__.return_value = None
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value = mock_client
+
+            with patch("src.util.Config") as mock_config:
+                with patch("src.util.FIRECRAWL_API_KEYS", ["test_key"]):
+                    mock_config.FIRECRAWL_SERVER = "https://api.firecrawl.io"
+                    mock_config.FIRECRAWL_TIMEOUT = 30
+                    mock_config.FIRECRAWL_PRIORITY = "CLOUD"
+                    mock_config.SELF_FIRECRAWL_SERVER = None
+                    mock_config.REALTIME_CACHE_MAXSIZE = 100
+                    mock_config.REALTIME_CACHE_TTL = 300
+
+                    result = await web_search_util(
+                        query="test",
+                        sources="web",
+                    )
+
+                    result_dict = result.model_dump()
+                    assert result_dict["code"] == 0
+                    assert len(result_dict["data"]) == 1
+                    assert result_dict["data"][0]["markdown"] == ""
+                    assert result_dict["data"][0]["summary"] == "A brief description"
 
 
 @pytest.mark.unit
