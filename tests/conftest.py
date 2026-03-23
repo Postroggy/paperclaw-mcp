@@ -4,10 +4,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient, Response
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 # 导入路由器和中间件来创建测试应用
-from src.api import router
+from src.api import router as api_v1_router
+from src.api_v2 import router as api_v2_router
+from src.exceptions import V2APIError
 from src.middleware import ErrorHandlingMiddleware, LoggingMiddleware
 from src.paper_search.models import Paper
 from src.patent_search.models import Patent
@@ -22,10 +25,22 @@ def app() -> FastAPI:
         version="1.0.0",
         debug=True,
     )
+
+    # V2APIError 异常处理器 - 必须在中间件之前注册
+    # 因为 V2APIError 继承自 HTTPException，FastAPI 的默认异常处理器会先捕获它
+    @test_app.exception_handler(V2APIError)
+    async def v2_api_error_handler(request: Request, exc: V2APIError) -> JSONResponse:
+        """处理 v2 API 业务异常"""
+        return JSONResponse(
+            status_code=200,
+            content={"code": exc.code, "msg": exc.msg, "data": []},
+        )
+
     # 注册中间件
     test_app.add_middleware(ErrorHandlingMiddleware)
     test_app.add_middleware(LoggingMiddleware)
-    test_app.include_router(router)
+    test_app.include_router(api_v1_router)
+    test_app.include_router(api_v2_router)
     return test_app
 
 
