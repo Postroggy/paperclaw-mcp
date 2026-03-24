@@ -82,3 +82,28 @@ class TestMarkdownToPDFService:
         assert "break-inside: auto;" in full_html
         assert "thead { display: table-header-group; }" in full_html
         assert "tfoot { display: table-footer-group; }" in full_html
+
+    def test_table_with_emoji_and_bold_renders_as_table(self) -> None:
+        """表格单元格内含 emoji 与加粗时仍应解析为 table（mistune 分列）。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            "| A | B |\n"
+            "| --- | --- |\n"
+            '| x | ✅ **全覆盖核对：7/7 维度均"已充分讨论"** |\n'
+        )
+        html = service.markdown_to_html(markdown)
+        assert "<table>" in html
+        assert "全覆盖核对" in html
+
+    def test_table_cell_bold_with_internal_pipe_renders_as_table(self) -> None:
+        """加粗片段内的竖线应被转义，避免列数错位导致整张表解析失败。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            "| A | B |\n"
+            "| --- | --- |\n"
+            "| x | ✅ **维度 | 状态** |\n"
+        )
+        html = service.markdown_to_html(markdown)
+        assert "<table>" in html
+        assert "维度" in html
+        assert "状态" in html

@@ -80,6 +80,10 @@ class MarkdownToPDFService:
         # 1. 处理脚注上标 [^^数字] -> [数字] 或 <sup>[数字]</sup>
         content = self._replace_footnote_superscript(content)
 
+        # 1b. GFM 表格按 | 分列；单元格内 **...** 若含未转义的 |，分列会错位导致整张表解析失败。
+        #     mistune 的 CELL_SPLIT 会忽略 \|，故在表格行内将加粗片段中的 | 转义为 \|。
+        content = self._escape_pipe_in_bold_within_table_lines(content)
+
         # 2. 处理加粗文本 **text** (可能包含换行)
         content = self._replace_bold_simple(content)
         content = self._replace_bold_complex(content)
@@ -185,6 +189,31 @@ class MarkdownToPDFService:
         nums_str = ''.join([f"[{n}]" for n in nums])
         return f'<sup class="footnote-sup">{nums_str}</sup>'
 
+    def _escape_pipe_in_bold_within_table_lines(self, content: str) -> str:
+        """
+        在疑似 GFM 表格行上，将 **...** 片段内的 ASCII | 转义为 \\|。
+
+        表格单元格内的加粗若包含竖线（如「**a | b**」），mistune 会按列数拆分错位，
+        表现为整张表无法识别（退化为普通段落）。含 emoji 的长句加粗常与竖线同现，易被误判为列分隔。
+        """
+        lines = content.split('\n')
+        out: list[str] = []
+        for line in lines:
+            stripped = line.lstrip()
+            if (
+                stripped.startswith('|')
+                and stripped.count('|') >= 3
+                and '**' in line
+                and '|' in line
+            ):
+                line = re.sub(
+                    r'\*\*(.+?)\*\*',
+                    lambda m: '**' + re.sub(r'(?<!\\)\|', r'\\|', m.group(1)) + '**',
+                    line,
+                )
+            out.append(line)
+        return '\n'.join(out)
+
     def _replace_bold_simple(self, text: str) -> str:
         """处理简单的加粗 **text**（不包含换行）"""
         re_bold = re.compile(r'\*\*([^*\n]+?)\*\*')
@@ -270,11 +299,26 @@ class MarkdownToPDFService:
         # 使用 DOTALL 选项让 . 匹配换行
         re_bold = re.compile(r'\*\*(.*?)\*\*', re.DOTALL)
 
-        for i in range(10):
-            new_text = re_bold.sub(
-                lambda m: f"<strong>{m.group(1)}</strong>" if len(m.group(0)) > 4 else m.group(0),
-                text
-            )
+        def _inner_crosses_markdown_table_line(inner: str) -> bool:
+            """若跨行加粗片段内出现表格行/分隔行，整段替换会破坏 mistune 的表格块解析。"""
+            for raw in inner.split('\n'):
+                s = raw.strip()
+                if not s:
+                    continue
+                if self._is_table_row(s) or self._is_table_separator(s):
+                    return True
+            return False
+
+        for _i in range(10):
+            def repl(m: re.Match[str]) -> str:
+                inner = m.group(1)
+                if '\n' in inner and _inner_crosses_markdown_table_line(inner):
+                    return m.group(0)
+                if len(m.group(0)) > 4:
+                    return f"<strong>{inner}</strong>"
+                return m.group(0)
+
+            new_text = re_bold.sub(repl, text)
             if new_text == text:
                 break
             text = new_text
