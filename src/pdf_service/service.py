@@ -52,6 +52,7 @@ class MarkdownToPDFService:
     _MATH_SKIP_TAGS = {"code", "pre", "script", "style"}
     _DISPLAY_MATH_RE = re.compile(r'(?<!\\)\$\$(.+?)(?<!\\)\$\$', re.DOTALL)
     _INLINE_MATH_RE = re.compile(r'(?<!\\)\$(?!\$)(.+?)(?<!\\)\$(?!\$)', re.DOTALL)
+    _WORD_JOINER = "\u2060"
 
     def __init__(self):
         # 初始化 mistune，配置扩展
@@ -130,7 +131,8 @@ class MarkdownToPDFService:
             parts = [p.strip() for p in re.split(r'[,，]', inner)]
             parts = [p for p in parts if p]
             nums_str = ''.join(f'[{p}]' for p in parts)
-            return f'<sup class="footnote-sup">{nums_str}</sup>'
+            # 通过 U+2060 (WORD JOINER) 将上标与前一字符绑定，避免换行时上标掉到下一行行首。
+            return f'{self._WORD_JOINER}<sup class="footnote-sup">{nums_str}</sup>'
 
         # (?<=[^\n]) 确保 [ 前面至少有一个非换行字符，
         # 从而跳过行首的参考文献列表项（如 "[1] Smith..."）。
@@ -207,7 +209,8 @@ class MarkdownToPDFService:
 
         # 每个数字单独生成 [num]，合并在 sup 中
         nums_str = ''.join([f"[{n}]" for n in nums])
-        return f'<sup class="footnote-sup">{nums_str}</sup>'
+        # 通过 U+2060 (WORD JOINER) 将上标与前一字符绑定，避免换行时上标掉到下一行行首。
+        return f'{self._WORD_JOINER}<sup class="footnote-sup">{nums_str}</sup>'
 
     def _escape_pipe_in_bold_within_table_lines(self, content: str) -> str:
         """
@@ -736,8 +739,10 @@ class MarkdownToPDFService:
             color: #0066cc;
             font-weight: normal;
             text-decoration: none;
-            margin: 0 0.1em;
-            padding: 0 0.05em;
+            display: inline;
+            white-space: nowrap;
+            margin: 0 0 0 0.02em;
+            padding: 0;
         }}
 
         @media print {{
@@ -919,15 +924,9 @@ class MarkdownToPDFService:
             font-variant-east-asian: proportional-width;
         }}
 
-        /* 脚注前面强制换行 */
-        .footnote-sup {{
-            display: inline-block;
-        }}
-
-        /* 脚注在段落开头时，前面添加换行 */
+        /* 脚注在段落开头时不额外缩进 */
         p:first-child > .footnote-sup:first-child,
         p > .footnote-sup:first-child {{
-            display: inline-block;
             margin-left: 0;
         }}
 

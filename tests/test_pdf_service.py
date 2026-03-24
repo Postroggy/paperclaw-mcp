@@ -167,3 +167,21 @@ class TestMarkdownToPDFService:
         assert 'font-variant-east-asian: proportional-width;' in full_html
         assert 'letter-spacing: 0em;' in full_html
         assert 'word-spacing: 0em;' in full_html
+
+    def test_inline_citation_keeps_with_previous_text(self) -> None:
+        """行内引用应通过 WORD JOINER 与前文绑定，避免换到下一行行首。"""
+        service = MarkdownToPDFService()
+        html = service.markdown_to_html("Alpha123[12] tail")
+
+        assert "Alpha123\u2060<sup class=\"footnote-sup\">[12]</sup>" in html
+
+    def test_footnote_css_uses_compact_spacing_and_no_wrap(self) -> None:
+        """脚注样式应紧凑且不在脚注内部断行。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>x<sup class=\"footnote-sup\">[1]</sup></p>")
+
+        assert ".footnote-sup {" in full_html
+        assert "display: inline;" in full_html
+        assert "white-space: nowrap;" in full_html
+        assert "margin: 0 0 0 0.02em;" in full_html
+        assert "padding: 0;" in full_html
