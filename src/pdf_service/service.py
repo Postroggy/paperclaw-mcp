@@ -3,6 +3,7 @@ Markdown to PDF Service
 处理 Markdown 转 PDF 的服务，支持非标准 Markdown 语法处理
 """
 import base64
+import html
 import mimetypes
 import re
 import tempfile
@@ -30,6 +31,12 @@ except ImportError:
 class MarkdownToPDFService:
     """Markdown 转 PDF 服务"""
 
+    _RICH_TEXT_BLOCK_LANGS = {"markdown", "md", "html", "text", "plaintext", "plain"}
+    _COMPACT_TOKEN_RE = re.compile(
+        r'(?<![A-Za-z0-9_&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+,\-~][A-Za-z0-9]+)*%?)(?![A-Za-z0-9_;])'
+    )
+    _COMPACT_TOKEN_SKIP_TAGS = {"code", "pre", "script", "style"}
+
     def __init__(self):
         # 初始化 mistune，配置扩展
         self.markdown = mistune.create_markdown(
@@ -42,22 +49,80 @@ class MarkdownToPDFService:
         预处理 Markdown 内容，处理非标准语法
         参考 Go 代码中的处理逻辑
         """
-        # 0. 将 :smile: 这种短代码转换成真正的 emoji 表情
+        # 0a. 将字面量 \n（反斜杠 + n）替换为真实换行符。
+        #     客户端通过表单/JSON 传入的字符串常常未将 \n 转义序列还原为换行，
+        #     导致 mistune 无法识别段落边界，直接把 \n 当普通文本输出。
+        #     代码块内的 \n 同样应当还原，因为代码高亮会重新处理其展示。
+        content = content.replace('\\n', '\n')
+
+        # 0a2. 将嵌套在列表项中的缩进表格提升到顶层，
+        #      mistune 的 table 插件不识别带缩进的表格行。
+        content = self._normalize_indented_tables(content)
+
+        # 0a3. 列表项与 GFM 表格之间若缺少空行，下一行 |...| 会被当作列表项内段落延续，
+        #      整张表无法被识别为 table 块（退化为 li 内文本）。在表格行前插入空行以闭合列表项。
+        content = self._detach_block_tables_from_list_items(content)
+
+        # 0b. 规范化行内文献引用括号，并输出为上标格式。
+        #     - 单引用（行内）：[12]       → <sup>[12]</sup>
+        #     - 多引用（行内）：[1,2,3]    → <sup>[1][2][3]</sup>
+        #     - 行首引用（参考文献列表）：[1] Smith... 保持原样，不加上标
+        content = self._normalize_citation_brackets(content)
+
+        # 0c. 将 :smile: 这种短代码转换成真正的 emoji 表情
         # 这样可以确保在 HTML 和 PDF 中正常渲染
         content = self._convert_shortcodes_to_emoji(content)
 
-        # 保护表情符号前面的空格（避免被误解析为列表项或代码块）
+        # 0d. 保护表情符号前面的空格（避免被误解析为列表项或代码块）
         # 将空格转换为 HTML 实体，确保在 PDF 中正确显示
         content = self._protect_emoji_leading_spaces(content)
 
+        # 0e. 某些上游会把富文本 Markdown 包进 fenced code block；
+        # 这类内容导出 PDF 时应按正文渲染，而不是以代码原文输出。
+        content = self._unwrap_rich_text_code_blocks(content)
+
         # 1. 处理脚注上标 [^^数字] -> [数字] 或 <sup>[数字]</sup>
         content = self._replace_footnote_superscript(content)
+
+        # 1b. GFM 表格按 | 分列；单元格内 **...** 若含未转义的 |，分列会错位导致整张表解析失败。
+        #     mistune 的 CELL_SPLIT 会忽略 \|，故在表格行内将加粗片段中的 | 转义为 \|。
+        content = self._escape_pipe_in_bold_within_table_lines(content)
 
         # 2. 处理加粗文本 **text** (可能包含换行)
         content = self._replace_bold_simple(content)
         content = self._replace_bold_complex(content)
 
         return content
+
+    def _normalize_citation_brackets(self, content: str) -> str:
+        """
+        规范化行内文献引用括号格式，输出为上标 HTML。
+
+        处理如下来源导致的格式问题：
+          - LLM 生成时在数字两侧填充空格：[ 12 ]
+          - 字面量 \\n 转换为真实换行后产生的多行括号：[\\n12\\n]
+          - 多引用格式：[1, 2, 3] / [  1,2,3  ]
+
+        输出规则：
+          - 行内单引用：[12]     → <sup class="footnote-sup">[12]</sup>
+          - 行内多引用：[1,2,3]  → <sup class="footnote-sup">[1][2][3]</sup>
+          - 行首引用（参考文献列表项 "[1] Smith..."）：跳过，保持原样。
+            判断依据：使用 (?<=[^\\n]) 保证只处理前面有非换行字符的引用。
+        """
+        def _to_sup(m: re.Match) -> str:
+            inner = m.group(1)
+            parts = [p.strip() for p in re.split(r'[,，]', inner)]
+            parts = [p for p in parts if p]
+            nums_str = ''.join(f'[{p}]' for p in parts)
+            return f'<sup class="footnote-sup">{nums_str}</sup>'
+
+        # (?<=[^\n]) 确保 [ 前面至少有一个非换行字符，
+        # 从而跳过行首的参考文献列表项（如 "[1] Smith..."）。
+        return re.sub(
+            r'(?<=[^\n])\[\s*(\d+(?:\s*[,，]\s*\d+)*)\s*\]',
+            _to_sup,
+            content,
+        )
 
     def _convert_shortcodes_to_emoji(self, content: str) -> str:
         """
@@ -128,6 +193,31 @@ class MarkdownToPDFService:
         nums_str = ''.join([f"[{n}]" for n in nums])
         return f'<sup class="footnote-sup">{nums_str}</sup>'
 
+    def _escape_pipe_in_bold_within_table_lines(self, content: str) -> str:
+        """
+        在疑似 GFM 表格行上，将 **...** 片段内的 ASCII | 转义为 \\|。
+
+        表格单元格内的加粗若包含竖线（如「**a | b**」），mistune 会按列数拆分错位，
+        表现为整张表无法识别（退化为普通段落）。含 emoji 的长句加粗常与竖线同现，易被误判为列分隔。
+        """
+        lines = content.split('\n')
+        out: list[str] = []
+        for line in lines:
+            stripped = line.lstrip()
+            if (
+                stripped.startswith('|')
+                and stripped.count('|') >= 3
+                and '**' in line
+                and '|' in line
+            ):
+                line = re.sub(
+                    r'\*\*(.+?)\*\*',
+                    lambda m: '**' + re.sub(r'(?<!\\)\|', r'\\|', m.group(1)) + '**',
+                    line,
+                )
+            out.append(line)
+        return '\n'.join(out)
+
     def _replace_bold_simple(self, text: str) -> str:
         """处理简单的加粗 **text**（不包含换行）"""
         re_bold = re.compile(r'\*\*([^*\n]+?)\*\*')
@@ -143,21 +233,201 @@ class MarkdownToPDFService:
 
         return text
 
+    def _unwrap_rich_text_code_blocks(self, content: str) -> str:
+        """将误包进 fenced code block 的富文本内容还原为 Markdown。"""
+        pattern = re.compile(
+            r'(^|\n)(?P<fence>`{3,}|~{3,})(?P<info>[^\n`]*)\n(?P<body>.*?)(?:\n(?P=fence))(?=\n|$)',
+            re.DOTALL,
+        )
+
+        def replace_block(match: re.Match) -> str:
+            prefix = match.group(1)
+            info = (match.group("info") or "").strip().lower()
+            body = match.group("body")
+
+            if not self._should_unwrap_rich_text_block(info, body):
+                return match.group(0)
+
+            restored_body = body.strip("\n")
+            if not restored_body:
+                return match.group(0)
+
+            return f"{prefix}{restored_body}\n"
+
+        return pattern.sub(replace_block, content)
+
+    def _should_unwrap_rich_text_block(self, info: str, body: str) -> bool:
+        """判断 fenced code block 是否其实是应按正文渲染的富文本。"""
+        normalized = body.strip()
+        if not normalized:
+            return False
+
+        looks_like_code = any(
+            re.search(pattern, normalized, re.MULTILINE)
+            for pattern in (
+                r'^\s*(def|class|async\s+def|function|const|let|var|if|for|while|try|except|return|import)\b',
+                r'[{};=]{2,}',
+                r'^\s*</?[A-Za-z][^>]*>\s*$',
+                r'^\s*#include\b',
+                r'^\s*SELECT\b.+\bFROM\b',
+            )
+        )
+        if looks_like_code:
+            return False
+
+        rich_text_markers = any(
+            re.search(pattern, normalized, re.MULTILINE)
+            for pattern in (
+                r'</?(strong|b|em|i|u|h[1-6]|p|ul|ol|li|blockquote|table|tr|td|th)[^>]*>',
+                r'^\s{0,3}#{1,6}\s+\S',
+                r'^\s*[-*+]\s+\S',
+                r'^\s*\d+\.\s+\S',
+                r'\*\*[^*\n]+\*\*',
+            )
+        )
+
+        if info in self._RICH_TEXT_BLOCK_LANGS and rich_text_markers:
+            return True
+
+        if info:
+            return False
+
+        line_count = len([line for line in normalized.splitlines() if line.strip()])
+        if line_count > 12:
+            return False
+
+        return rich_text_markers
+
     def _replace_bold_complex(self, text: str) -> str:
         """处理复杂的加粗（可能包含换行）"""
         # 使用 DOTALL 选项让 . 匹配换行
         re_bold = re.compile(r'\*\*(.*?)\*\*', re.DOTALL)
 
-        for i in range(10):
-            new_text = re_bold.sub(
-                lambda m: f"<strong>{m.group(1)}</strong>" if len(m.group(0)) > 4 else m.group(0),
-                text
-            )
+        def _inner_crosses_markdown_table_line(inner: str) -> bool:
+            """若跨行加粗片段内出现表格行/分隔行，整段替换会破坏 mistune 的表格块解析。"""
+            for raw in inner.split('\n'):
+                s = raw.strip()
+                if not s:
+                    continue
+                if self._is_table_row(s) or self._is_table_separator(s):
+                    return True
+            return False
+
+        for _i in range(10):
+            def repl(m: re.Match[str]) -> str:
+                inner = m.group(1)
+                if '\n' in inner and _inner_crosses_markdown_table_line(inner):
+                    return m.group(0)
+                if len(m.group(0)) > 4:
+                    return f"<strong>{inner}</strong>"
+                return m.group(0)
+
+            new_text = re_bold.sub(repl, text)
             if new_text == text:
                 break
             text = new_text
 
         return text
+
+    def _detach_block_tables_from_list_items(self, content: str) -> str:
+        """
+        在「列表项行」与紧跟的「表格首行」之间插入空行（若原本没有）。
+
+        CommonMark/mistune 中，`- item` 下一行若以 `|` 开头且中间无空行，管道行会作为列表项
+        内段落延续，表格无法作为块级元素解析。插入空行后，表格在列表外独立成块。
+        """
+        lines = content.split('\n')
+        result: list[str] = []
+        for i, line in enumerate(lines):
+            if i > 0 and result:
+                prev = lines[i - 1]
+                cur_stripped = line.lstrip()
+                if (
+                    self._line_is_markdown_list_item(prev)
+                    and prev.strip() != ''
+                    and self._is_table_row(cur_stripped)
+                    and cur_stripped.startswith('|')
+                ):
+                    if result[-1].strip() != '':
+                        result.append('')
+            result.append(line)
+        return '\n'.join(result)
+
+    @staticmethod
+    def _line_is_markdown_list_item(line: str) -> bool:
+        """是否为无序/有序列表项行（含任务列表）。"""
+        if not line.strip():
+            return False
+        return bool(
+            re.match(
+                r'^\s*([-*+]|\d+\.)\s+',
+                line,
+            )
+        )
+
+    def _normalize_indented_tables(self, content: str) -> str:
+        """
+        将缩进的表格块提升到顶层以便 mistune 正确解析。
+
+        常见场景：表格嵌套在列表项内部（如 ``- 标题：\\n  | H1 | H2 |``），
+        每行带有 2-4 个空格的前缀，导致 mistune table 插件无法识别。
+        本方法检测连续缩进表格行并去除前导空白，同时确保前后有空行分隔。
+        """
+        lines = content.split('\n')
+        result: list[str] = []
+        i = 0
+
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.lstrip()
+            indent = len(line) - len(stripped)
+
+            if indent > 0 and self._is_table_row(stripped):
+                table_block: list[str] = []
+                j = i
+                while j < len(lines):
+                    cur = lines[j]
+                    cur_stripped = cur.lstrip()
+                    cur_indent = len(cur) - len(cur_stripped)
+                    if cur_indent > 0 and self._is_table_row(cur_stripped):
+                        table_block.append(cur_stripped)
+                        j += 1
+                    else:
+                        break
+
+                if len(table_block) >= 3 and self._is_table_separator(table_block[1]):
+                    if result and result[-1].strip():
+                        result.append('')
+                    result.extend(table_block)
+                    if j < len(lines) and lines[j].strip():
+                        result.append('')
+                    i = j
+                else:
+                    result.append(line)
+                    i += 1
+            else:
+                result.append(line)
+                i += 1
+
+        return '\n'.join(result)
+
+    @staticmethod
+    def _is_table_row(line: str) -> bool:
+        """判断是否为 Markdown 表格行（以 | 开头且至少包含 3 个 |）。"""
+        s = line.strip()
+        return s.startswith('|') and s.count('|') >= 3
+
+    @staticmethod
+    def _is_table_separator(line: str) -> bool:
+        """判断是否为表格分隔行（如 ``| --- | :---: | ---: |``）。"""
+        s = line.strip()
+        if not s.startswith('|'):
+            return False
+        inner = s.strip('|')
+        cells = inner.split('|')
+        if not cells:
+            return False
+        return all(re.match(r'^\s*:?-+:?\s*$', c) for c in cells if c.strip())
 
     def markdown_to_html(self, markdown_content: str) -> str:
         """
@@ -174,6 +444,10 @@ class MarkdownToPDFService:
 
         # 后处理：确保脚注和代码块正确显示
         html_content = self._post_process_html(html_content)
+
+        # 为含数字的紧凑 token（如 p53、SOD1、2024）单独包裹样式，
+        # 避免在 CJK 段落字体和自动断行下出现异常拉伸。
+        html_content = self._wrap_compact_tokens(html_content)
 
         return html_content
 
@@ -203,7 +477,66 @@ class MarkdownToPDFService:
             html_content
         )
 
+        # 兼容 mistune 对原始 HTML 的转义输出，避免 <strong> 这类标签留在代码块中按原文展示。
+        html_content = re.sub(
+            r'<pre><code>(.*?)</code></pre>',
+            self._render_rich_text_code_block_html,
+            html_content,
+            flags=re.DOTALL,
+        )
+
         return html_content
+
+    def _render_rich_text_code_block_html(self, match: re.Match) -> str:
+        """将残留的富文本代码块 HTML 还原成正文 HTML。"""
+        code_html = match.group(1)
+        code_text = html.unescape(code_html).strip()
+
+        if not self._should_unwrap_rich_text_block("", code_text):
+            return match.group(0)
+
+        return mistune.html(code_text)
+
+    def _wrap_compact_tokens(self, html_content: str) -> str:
+        """为含数字的行内 token 包裹紧凑样式，避免 PDF 中字距异常变宽"""
+        parts = re.split(r'(<[^>]+>)', html_content)
+        result = []
+        open_tags: list[str] = []
+
+        for part in parts:
+            if not part:
+                continue
+
+            if part.startswith('<') and part.endswith('>'):
+                tag_match = re.match(r'<\s*(/)?\s*([a-zA-Z0-9]+)', part)
+                if tag_match:
+                    is_closing = bool(tag_match.group(1))
+                    tag_name = tag_match.group(2).lower()
+                    is_self_closing = part.rstrip().endswith('/>')
+
+                    if is_closing:
+                        for idx in range(len(open_tags) - 1, -1, -1):
+                            if open_tags[idx] == tag_name:
+                                open_tags.pop(idx)
+                                break
+                    elif not is_self_closing:
+                        open_tags.append(tag_name)
+
+                result.append(part)
+                continue
+
+            if any(tag in self._COMPACT_TOKEN_SKIP_TAGS for tag in open_tags):
+                result.append(part)
+                continue
+
+            result.append(
+                self._COMPACT_TOKEN_RE.sub(
+                    r'<span class="compact-token">\1</span>',
+                    part,
+                )
+            )
+
+        return ''.join(result)
 
     def _restore_emoji_spaces(self, html_content: str) -> str:
         """恢复表情符号前面的空格（将临时标记转换为 HTML 实体）"""
@@ -385,9 +718,29 @@ class MarkdownToPDFService:
 
         @media print {{
             body {{ margin: 0; padding: 0; }}
-            .table-container {{ box-shadow: none; }}
-            table {{ page-break-inside: avoid; }}
-            tr {{ page-break-inside: avoid; }}
+            .table-container {{
+                box-shadow: none;
+                overflow: visible;
+            }}
+            table {{
+                page-break-inside: auto;
+                break-inside: auto;
+            }}
+            thead {{ display: table-header-group; }}
+            tfoot {{ display: table-footer-group; }}
+            /* 避免页底仅出现表头（含跨页重复表头）而无首行数据：表头末行与首行数据体须同页 */
+            thead tr:last-child {{
+                page-break-after: avoid;
+                break-after: avoid-page;
+            }}
+            tbody tr:first-child {{
+                page-break-before: avoid;
+                break-before: avoid-page;
+            }}
+            tbody, tr, th, td {{
+                page-break-inside: auto;
+                break-inside: auto;
+            }}
             th {{ color: #000; background-color: #eee !important; -webkit-print-color-adjust: exact; }}
             table tr th:first-child,
             table tr td:first-child {{
@@ -420,10 +773,31 @@ class MarkdownToPDFService:
             display: block;
         }}
 
-        /* 确保行首内容正确显示 */
+        /* 段落使用正常空白折叠，避免多余空格或行内换行在 PDF 中显示为大间距 */
         .a4-content > p {{
-            white-space: pre-wrap;
+            white-space: normal;
             text-indent: 0;
+            word-break: normal;
+            overflow-wrap: break-word;
+        }}
+
+        /* 列表项内的段落也需要正常空白折叠 */
+        .a4-content li > p {{
+            white-space: normal;
+            text-indent: 0;
+        }}
+
+        /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形，
+           避免 CJK 字体将数字渲染为全角宽度 */
+        .compact-token {{
+            font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;
+            white-space: nowrap;
+            letter-spacing: 0em;
+            word-spacing: 0em;
+            font-kerning: normal;
+            font-variant-ligatures: normal;
+            font-variant-east-asian: proportional-width;
+            -webkit-text-size-adjust: 100%;
         }}
 
         /* 脚注前面强制换行 */
