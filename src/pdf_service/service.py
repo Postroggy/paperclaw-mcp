@@ -893,6 +893,32 @@ class MarkdownToPDFService:
             text-align: center;
         }}
 
+        /* MathML 公式强制使用拉丁/数学字体，避免继承 CJK 字体后字母数字间距过宽 */
+        .math-inline math,
+        .math-display math,
+        math {{
+            font-family: "STIX Two Math", "Cambria Math", "Noto Sans", "Times New Roman", serif;
+            font-kerning: normal;
+            font-variant-ligatures: normal;
+            font-variant-east-asian: proportional-width;
+            letter-spacing: 0em;
+            word-spacing: 0em;
+            text-rendering: geometricPrecision;
+        }}
+
+        .math-inline math mi,
+        .math-inline math mn,
+        .math-inline math mo,
+        .math-inline math mtext,
+        .math-display math mi,
+        .math-display math mn,
+        .math-display math mo,
+        .math-display math mtext {{
+            letter-spacing: 0em;
+            word-spacing: 0em;
+            font-variant-east-asian: proportional-width;
+        }}
+
         /* 脚注前面强制换行 */
         .footnote-sup {{
             display: inline-block;

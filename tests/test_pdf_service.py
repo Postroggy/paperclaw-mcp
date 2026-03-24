@@ -154,3 +154,16 @@ class TestMarkdownToPDFService:
         assert "<pre><code>" in html
         assert r"$\mathrm{PBEAGA}_{18}\mathrm{-CPT}_2$" in html
         assert '<span class="math-inline">' not in html
+
+    def test_mathml_spacing_css_is_present(self) -> None:
+        """完整 HTML 应包含 MathML 字母数字紧凑排版样式。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html(
+            '<p><span class="math-inline"><math><mn>18</mn><mi>CPT</mi></math></span></p>'
+        )
+
+        assert '.math-inline math' in full_html
+        assert 'font-family: "STIX Two Math", "Cambria Math", "Noto Sans", "Times New Roman", serif;' in full_html
+        assert 'font-variant-east-asian: proportional-width;' in full_html
+        assert 'letter-spacing: 0em;' in full_html
+        assert 'word-spacing: 0em;' in full_html
