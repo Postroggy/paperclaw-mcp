@@ -1,5 +1,7 @@
 """测试 MarkdownToPDFService。"""
 
+import pytest
+
 from src.pdf_service.service import MarkdownToPDFService
 
 
@@ -127,3 +129,28 @@ class TestMarkdownToPDFService:
         assert "已充分讨论" in html
         # 若未插入空行，管道行会落在 <li> 内，不会在 <thead>/<tbody> 中渲染为表头/单元格
         assert "<th>" in html or "<td>" in html
+
+    def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
+        """行内 TeX 公式应在服务端转换为 MathML，避免 PDF 中原样输出。"""
+        pytest.importorskip("latex2mathml")
+        service = MarkdownToPDFService()
+        markdown = r"分子结构：$\mathrm{PBEAGA}_{18}\mathrm{-CPT}_2$"
+
+        html = service.markdown_to_html(markdown)
+
+        assert '<span class="math-inline">' in html
+        assert "<math" in html
+        assert "PBEAGA" in html
+        assert "CPT" in html
+
+    def test_tex_formula_in_code_block_is_not_converted(self) -> None:
+        """代码块中的 TeX 字面量应保持原样。"""
+        pytest.importorskip("latex2mathml")
+        service = MarkdownToPDFService()
+        markdown = r"```text\n$\mathrm{PBEAGA}_{18}\mathrm{-CPT}_2$\n```"
+
+        html = service.markdown_to_html(markdown)
+
+        assert "<pre><code>" in html
+        assert r"$\mathrm{PBEAGA}_{18}\mathrm{-CPT}_2$" in html
+        assert '<span class="math-inline">' not in html

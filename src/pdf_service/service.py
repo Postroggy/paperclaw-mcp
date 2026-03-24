@@ -13,6 +13,13 @@ from pathlib import Path
 import mistune
 from weasyprint import HTML
 
+# latex2mathml 是可选的，用于服务端将 TeX 公式转换为 MathML（WeasyPrint 可直接渲染）
+try:
+    from latex2mathml.converter import convert as latex2mathml_convert
+    LATEX2MATHML_AVAILABLE = True
+except ImportError:
+    LATEX2MATHML_AVAILABLE = False
+
 # aiohttp 是可选的，用于下载远程图片
 try:
     import aiohttp
@@ -35,7 +42,16 @@ class MarkdownToPDFService:
     _COMPACT_TOKEN_RE = re.compile(
         r'(?<![A-Za-z0-9_&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+,\-~][A-Za-z0-9]+)*%?)(?![A-Za-z0-9_;])'
     )
-    _COMPACT_TOKEN_SKIP_TAGS = {"code", "pre", "script", "style"}
+    _COMPACT_TOKEN_SKIP_TAGS = {
+        "code", "pre", "script", "style",
+        # MathML 标签内不得再做 token 包裹，否则会破坏公式结构
+        "math", "mrow", "mi", "mn", "mo", "mtext", "msub", "msup", "msubsup",
+        "mfrac", "munderover", "munder", "mover", "msqrt", "mroot",
+        "mtable", "mtr", "mtd", "semantics", "annotation", "annotation-xml",
+    }
+    _MATH_SKIP_TAGS = {"code", "pre", "script", "style"}
+    _DISPLAY_MATH_RE = re.compile(r'(?<!\\)\$\$(.+?)(?<!\\)\$\$', re.DOTALL)
+    _INLINE_MATH_RE = re.compile(r'(?<!\\)\$(?!\$)(.+?)(?<!\\)\$(?!\$)', re.DOTALL)
 
     def __init__(self):
         # 初始化 mistune，配置扩展
@@ -445,6 +461,9 @@ class MarkdownToPDFService:
         # 后处理：确保脚注和代码块正确显示
         html_content = self._post_process_html(html_content)
 
+        # 服务端将 TeX 公式转换为 MathML，避免依赖前端 MathJax（WeasyPrint 不执行 JS）
+        html_content = self._render_tex_math_to_mathml(html_content)
+
         # 为含数字的紧凑 token（如 p53、SOD1、2024）单独包裹样式，
         # 避免在 CJK 段落字体和自动断行下出现异常拉伸。
         html_content = self._wrap_compact_tokens(html_content)
@@ -537,6 +556,69 @@ class MarkdownToPDFService:
             )
 
         return ''.join(result)
+
+    def _render_tex_math_to_mathml(self, html_content: str) -> str:
+        """将 HTML 文本节点中的 TeX 公式（$...$/$$...$$）转换为 MathML。"""
+        parts = re.split(r'(<[^>]+>)', html_content)
+        result: list[str] = []
+        open_tags: list[str] = []
+
+        for part in parts:
+            if not part:
+                continue
+
+            if part.startswith('<') and part.endswith('>'):
+                tag_match = re.match(r'<\s*(/)?\s*([a-zA-Z0-9\-]+)', part)
+                if tag_match:
+                    is_closing = bool(tag_match.group(1))
+                    tag_name = tag_match.group(2).lower()
+                    is_self_closing = part.rstrip().endswith('/>')
+
+                    if is_closing:
+                        for idx in range(len(open_tags) - 1, -1, -1):
+                            if open_tags[idx] == tag_name:
+                                open_tags.pop(idx)
+                                break
+                    elif not is_self_closing:
+                        open_tags.append(tag_name)
+
+                result.append(part)
+                continue
+
+            if any(tag in self._MATH_SKIP_TAGS for tag in open_tags):
+                result.append(part)
+                continue
+
+            replaced = self._DISPLAY_MATH_RE.sub(
+                lambda m: self._convert_tex_match_to_mathml(m.group(1), display=True) or m.group(0),
+                part,
+            )
+            replaced = self._INLINE_MATH_RE.sub(
+                lambda m: self._convert_tex_match_to_mathml(m.group(1), display=False) or m.group(0),
+                replaced,
+            )
+            result.append(replaced)
+
+        return ''.join(result)
+
+    @staticmethod
+    def _convert_tex_match_to_mathml(tex: str, display: bool) -> str | None:
+        """将 TeX 片段转换为带容器的 MathML；失败时返回 None。"""
+        expression = tex.strip()
+        if not expression:
+            return None
+
+        if not LATEX2MATHML_AVAILABLE:
+            return None
+
+        try:
+            mathml = latex2mathml_convert(expression)
+        except Exception:
+            return None
+
+        if display:
+            return f'<div class="math-display">{mathml}</div>'
+        return f'<span class="math-inline">{mathml}</span>'
 
     def _restore_emoji_spaces(self, html_content: str) -> str:
         """恢复表情符号前面的空格（将临时标记转换为 HTML 实体）"""
@@ -798,6 +880,17 @@ class MarkdownToPDFService:
             font-variant-ligatures: normal;
             font-variant-east-asian: proportional-width;
             -webkit-text-size-adjust: 100%;
+        }}
+
+        .math-inline {{
+            display: inline-block;
+            vertical-align: middle;
+        }}
+
+        .math-display {{
+            display: block;
+            margin: 0.6em 0;
+            text-align: center;
         }}
 
         /* 脚注前面强制换行 */
