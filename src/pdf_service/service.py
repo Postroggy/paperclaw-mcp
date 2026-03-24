@@ -59,6 +59,10 @@ class MarkdownToPDFService:
         #      mistune 的 table 插件不识别带缩进的表格行。
         content = self._normalize_indented_tables(content)
 
+        # 0a3. 列表项与 GFM 表格之间若缺少空行，下一行 |...| 会被当作列表项内段落延续，
+        #      整张表无法被识别为 table 块（退化为 li 内文本）。在表格行前插入空行以闭合列表项。
+        content = self._detach_block_tables_from_list_items(content)
+
         # 0b. 规范化行内文献引用括号，并输出为上标格式。
         #     - 单引用（行内）：[12]       → <sup>[12]</sup>
         #     - 多引用（行内）：[1,2,3]    → <sup>[1][2][3]</sup>
@@ -324,6 +328,42 @@ class MarkdownToPDFService:
             text = new_text
 
         return text
+
+    def _detach_block_tables_from_list_items(self, content: str) -> str:
+        """
+        在「列表项行」与紧跟的「表格首行」之间插入空行（若原本没有）。
+
+        CommonMark/mistune 中，`- item` 下一行若以 `|` 开头且中间无空行，管道行会作为列表项
+        内段落延续，表格无法作为块级元素解析。插入空行后，表格在列表外独立成块。
+        """
+        lines = content.split('\n')
+        result: list[str] = []
+        for i, line in enumerate(lines):
+            if i > 0 and result:
+                prev = lines[i - 1]
+                cur_stripped = line.lstrip()
+                if (
+                    self._line_is_markdown_list_item(prev)
+                    and prev.strip() != ''
+                    and self._is_table_row(cur_stripped)
+                    and cur_stripped.startswith('|')
+                ):
+                    if result[-1].strip() != '':
+                        result.append('')
+            result.append(line)
+        return '\n'.join(result)
+
+    @staticmethod
+    def _line_is_markdown_list_item(line: str) -> bool:
+        """是否为无序/有序列表项行（含任务列表）。"""
+        if not line.strip():
+            return False
+        return bool(
+            re.match(
+                r'^\s*([-*+]|\d+\.)\s+',
+                line,
+            )
+        )
 
     def _normalize_indented_tables(self, content: str) -> str:
         """

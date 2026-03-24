@@ -107,3 +107,19 @@ class TestMarkdownToPDFService:
         assert "<table>" in html
         assert "维度" in html
         assert "状态" in html
+
+    def test_table_immediately_after_list_item_renders_as_table(self) -> None:
+        """列表项行与表格行之间无空行时，表格应仍解析为 table（而非吞入 li 内）。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            "- 核心维度覆盖情况：\n"
+            "| 维度序号 | 覆盖状态 |\n"
+            "| -------- | -------- |\n"
+            "| 1        | 已充分讨论 |\n"
+        )
+        html = service.markdown_to_html(markdown)
+        assert "<table>" in html
+        assert "维度序号" in html
+        assert "已充分讨论" in html
+        # 若未插入空行，管道行会落在 <li> 内，不会在 <thead>/<tbody> 中渲染为表头/单元格
+        assert "<th>" in html or "<td>" in html
