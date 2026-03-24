@@ -728,6 +728,15 @@ class MarkdownToPDFService:
             }}
             thead {{ display: table-header-group; }}
             tfoot {{ display: table-footer-group; }}
+            /* 避免页底仅出现表头（含跨页重复表头）而无首行数据：表头末行与首行数据体须同页 */
+            thead tr:last-child {{
+                page-break-after: avoid;
+                break-after: avoid-page;
+            }}
+            tbody tr:first-child {{
+                page-break-before: avoid;
+                break-before: avoid-page;
+            }}
             tbody, tr, th, td {{
                 page-break-inside: auto;
                 break-inside: auto;

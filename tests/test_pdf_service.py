@@ -82,6 +82,10 @@ class TestMarkdownToPDFService:
         assert "break-inside: auto;" in full_html
         assert "thead { display: table-header-group; }" in full_html
         assert "tfoot { display: table-footer-group; }" in full_html
+        assert "thead tr:last-child" in full_html
+        assert "break-after: avoid-page" in full_html
+        assert "tbody tr:first-child" in full_html
+        assert "break-before: avoid-page" in full_html
 
     def test_table_with_emoji_and_bold_renders_as_table(self) -> None:
         """表格单元格内含 emoji 与加粗时仍应解析为 table（mistune 分列）。"""
