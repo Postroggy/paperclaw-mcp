@@ -194,9 +194,9 @@ class TestMarkdownToPDFService:
 
         assert '.page-watermark {' in full_html
         assert "position: fixed;" in full_html
-        assert "top: 0.06in;" in full_html
+        assert "top: -0.3in;" in full_html
         assert "left: 0.42in;" in full_html
-        assert "font-size: 15px;" in full_html
+        assert "font-size: 14px;" in full_html
         assert "color: rgba(70, 70, 70, 0.48);" in full_html
         assert 'font-variant-east-asian: proportional-width;' in full_html
         assert "letter-spacing: 0;" in full_html

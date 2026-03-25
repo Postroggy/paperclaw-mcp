@@ -715,10 +715,10 @@ class MarkdownToPDFService:
         /* WeasyPrint 中 fixed 元素会在每页重复渲染，用于页顶水印 */
         .page-watermark {{
             position: fixed;
-            top: 0.06in;
+            top: -0.3in;
             left: 0.42in;
             text-align: left;
-            font-size: 15px;
+            font-size: 14px;
             line-height: 1.1;
             color: rgba(70, 70, 70, 0.48);
             font-family: "Noto Sans", "Segoe UI", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
