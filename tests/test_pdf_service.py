@@ -194,10 +194,13 @@ class TestMarkdownToPDFService:
 
         assert '.page-watermark {' in full_html
         assert "position: fixed;" in full_html
-        assert "top: 0.14in;" in full_html
+        assert "top: 0.06in;" in full_html
         assert "left: 0.42in;" in full_html
-        assert "font-size: 14px;" in full_html
-        assert "color: rgba(80, 80, 80, 0.32);" in full_html
+        assert "font-size: 15px;" in full_html
+        assert "color: rgba(70, 70, 70, 0.48);" in full_html
+        assert 'font-variant-east-asian: proportional-width;' in full_html
+        assert "letter-spacing: 0;" in full_html
+        assert "word-spacing: 0;" in full_html
         assert re.search(
             r'<div class="page-watermark">\d{4}-\d{2}-\d{2}-谷硅动力</div>',
             full_html,

@@ -697,7 +697,7 @@ class MarkdownToPDFService:
     <style>
         @page {{
             size: A4;
-            margin: 0.6in 0.4in 0.4in 0.4in;
+            margin: 0.5in 0.4in 0.4in 0.4in;
         }}
 
         body {{
@@ -715,13 +715,17 @@ class MarkdownToPDFService:
         /* WeasyPrint 中 fixed 元素会在每页重复渲染，用于页顶水印 */
         .page-watermark {{
             position: fixed;
-            top: 0.14in;
+            top: 0.06in;
             left: 0.42in;
             text-align: left;
-            font-size: 14px;
+            font-size: 15px;
             line-height: 1.1;
-            color: rgba(80, 80, 80, 0.32);
-            letter-spacing: 0.03em;
+            color: rgba(70, 70, 70, 0.48);
+            font-family: "Noto Sans", "Segoe UI", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+            font-variant-numeric: proportional-nums;
+            font-variant-east-asian: proportional-width;
+            letter-spacing: 0;
+            word-spacing: 0;
             z-index: 1;
             pointer-events: none;
             user-select: none;
