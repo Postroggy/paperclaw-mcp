@@ -1,5 +1,6 @@
 """测试 MarkdownToPDFService。"""
 
+import re
 import pytest
 
 from src.pdf_service.service import MarkdownToPDFService
@@ -193,4 +194,11 @@ class TestMarkdownToPDFService:
 
         assert '.page-watermark {' in full_html
         assert "position: fixed;" in full_html
-        assert '<div class="page-watermark">谷硅动力</div>' in full_html
+        assert "top: 0.14in;" in full_html
+        assert "left: 0.42in;" in full_html
+        assert "font-size: 14px;" in full_html
+        assert "color: rgba(80, 80, 80, 0.32);" in full_html
+        assert re.search(
+            r'<div class="page-watermark">\d{4}-\d{2}-\d{2}-谷硅动力</div>',
+            full_html,
+        )

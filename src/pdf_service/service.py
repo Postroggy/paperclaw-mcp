@@ -7,6 +7,7 @@ import html
 import mimetypes
 import re
 import tempfile
+from datetime import date
 from typing import Optional
 from pathlib import Path
 
@@ -640,6 +641,7 @@ class MarkdownToPDFService:
         生成完整的 HTML 页面，包含样式和 MathJax
         参考 Go 代码中的 GenerateFullHTMLWithMathJax
         """
+        watermark_text = f"{date.today():%Y-%m-%d}-谷硅动力"
         return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -695,7 +697,7 @@ class MarkdownToPDFService:
     <style>
         @page {{
             size: A4;
-            margin: 0.4in;
+            margin: 0.6in 0.4in 0.4in 0.4in;
         }}
 
         body {{
@@ -713,14 +715,14 @@ class MarkdownToPDFService:
         /* WeasyPrint 中 fixed 元素会在每页重复渲染，用于页顶水印 */
         .page-watermark {{
             position: fixed;
-            top: 0.08in;
-            left: 0;
-            right: 0;
-            text-align: center;
-            font-size: 11px;
-            color: rgba(120, 120, 120, 0.45);
-            letter-spacing: 0.08em;
-            z-index: 9999;
+            top: 0.14in;
+            left: 0.42in;
+            text-align: left;
+            font-size: 14px;
+            line-height: 1.1;
+            color: rgba(80, 80, 80, 0.32);
+            letter-spacing: 0.03em;
+            z-index: 1;
             pointer-events: none;
             user-select: none;
             white-space: nowrap;
@@ -995,7 +997,7 @@ class MarkdownToPDFService:
     </style>
 </head>
 <body>
-    <div class="page-watermark">谷硅动力</div>
+    <div class="page-watermark">{watermark_text}</div>
     <div class="a4-content">
         {content}
     </div>
