@@ -185,3 +185,12 @@ class TestMarkdownToPDFService:
         assert "white-space: nowrap;" in full_html
         assert "margin: 0 0 0 0.02em;" in full_html
         assert "padding: 0;" in full_html
+
+    def test_page_top_watermark_is_present(self) -> None:
+        """完整 HTML 应包含每页顶部水印。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>正文</p>")
+
+        assert '.page-watermark {' in full_html
+        assert "position: fixed;" in full_html
+        assert '<div class="page-watermark">谷硅动力</div>' in full_html

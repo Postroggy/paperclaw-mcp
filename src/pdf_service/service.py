@@ -710,6 +710,22 @@ class MarkdownToPDFService:
             background-color: white;
         }}
 
+        /* WeasyPrint 中 fixed 元素会在每页重复渲染，用于页顶水印 */
+        .page-watermark {{
+            position: fixed;
+            top: 0.08in;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 11px;
+            color: rgba(120, 120, 120, 0.45);
+            letter-spacing: 0.08em;
+            z-index: 9999;
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+        }}
+
         sup {{
             font-size: 0.75em;
             vertical-align: super;
@@ -979,6 +995,7 @@ class MarkdownToPDFService:
     </style>
 </head>
 <body>
+    <div class="page-watermark">谷硅动力</div>
     <div class="a4-content">
         {content}
     </div>
