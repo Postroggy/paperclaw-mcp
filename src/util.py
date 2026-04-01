@@ -22,7 +22,7 @@ from src.error_codes import (
 )
 from src.exceptions import FireCrawlError, SerpAPIError, V2APIError
 from src.logger import logger
-from src.model import FireCrawlSuccessResponse, WebSearchResultItem
+from src.model import FireCrawlSuccessResponse, WebFetchResultItem, WebSearchResultItem
 
 SERPAPI_API_KEYS = Config.SERPAPI_API_KEY.split(",")
 SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
@@ -875,6 +875,167 @@ async def web_search_util(
                 continue
 
     # 所有配置都失败
+    raise V2APIError(
+        code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
+        msg=custom_msg,
+    )
+
+
+@alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
+async def web_fetch_util(
+    url: str,
+    only_main_content: bool = True,
+    formats: str = "markdown,summary",
+) -> V2Response:
+    """
+    使用 Firecrawl v2 Scrape API 爬取指定 URL 内容（带缓存）
+
+    Args:
+        url: 目标 URL
+        only_main_content: 是否仅提取主要内容
+        formats: 输出格式（逗号分隔字符串），可选: markdown, summary, html
+
+    Returns:
+        V2Response: 标准响应格式 {"data": [...], "code": 0, "msg": "ok"}
+
+    Raises:
+        V2APIError: 爬取失败时抛出
+    """
+    # 构建配置列表
+    firecrawl_configs: list[FireCrawlConfig] = []
+
+    priority_order = [
+        p.strip().upper()
+        for p in Config.FIRECRAWL_PRIORITY.split(",")
+        if p.strip().upper() in {"SELF", "CLOUD"}
+    ]
+    if not priority_order:
+        priority_order = ["SELF", "CLOUD"]
+
+    for priority in priority_order:
+        if priority == "SELF":
+            if Config.SELF_FIRECRAWL_SERVER:
+                local_keys = list(
+                    filter(None, Config.SELF_FIRECRAWL_API_KEY.split(","))
+                )
+                if local_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=local_keys,
+                            api_url=Config.SELF_FIRECRAWL_SERVER,
+                            timeout=Config.SELF_FIRECRAWL_TIMEOUT,
+                        )
+                    )
+        elif priority == "CLOUD":
+            if FIRECRAWL_API_KEYS and Config.FIRECRAWL_SERVER:
+                api_keys = list(filter(None, FIRECRAWL_API_KEYS))
+                if api_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=api_keys,
+                            api_url=Config.FIRECRAWL_SERVER,
+                            timeout=Config.FIRECRAWL_TIMEOUT,
+                        )
+                    )
+
+    if not firecrawl_configs:
+        raise V2APIError(
+            code=ErrorCode.FIRECRAWL_CONFIG_ERROR,
+            msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_CONFIG_ERROR],
+        )
+
+    # 解析 formats
+    formats_list = [f.strip() for f in formats.split(",") if f.strip()]
+    if not formats_list:
+        formats_list = ["markdown", "summary"]
+
+    custom_msg = "服务异常"
+
+    for config_obj in firecrawl_configs:
+        for api_key in config_obj.api_keys:
+            try:
+                api_url = f"{config_obj.api_url.rstrip('/')}/v2/scrape"
+
+                payload: dict = {
+                    "url": url,
+                    "onlyMainContent": only_main_content,
+                    "excludeTags": ["img", "a"],
+                    "formats": formats_list,
+                }
+
+                # PDF URL 使用 PDF 解析器
+                if is_pdf_url(url):
+                    payload["parsers"] = ["pdf"]
+
+                headers = {
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                }
+
+                logger.info(f"使用 Firecrawl v2 Scrape: url={url}, formats={formats_list}")
+
+                async with httpx.AsyncClient(
+                    timeout=httpx.Timeout(300.0, connect=10.0)
+                ) as client:
+                    response = await client.post(
+                        api_url, json=payload, headers=headers
+                    )
+                    response.raise_for_status()
+                    result = response.json()
+
+                if not result.get("success"):
+                    raise V2APIError(
+                        code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
+                        msg=result.get("error", "爬取失败"),
+                    )
+
+                data = result.get("data", {})
+                metadata = data.get("metadata", {})
+
+                result_item = WebFetchResultItem(
+                    url=metadata.get("sourceURL", url),
+                    title=metadata.get("title", ""),
+                    description=metadata.get("description", ""),
+                    markdown=data.get("markdown", ""),
+                    summary=data.get("summary", ""),
+                    language=metadata.get("language", ""),
+                )
+
+                logger.info(
+                    f"爬取成功: title={result_item.title[:30]}, "
+                    f"markdown_len={len(result_item.markdown)}"
+                )
+
+                return SuccessResponse(data=[result_item.model_dump()])
+
+            except httpx.HTTPStatusError as e:
+                error_msg = str(e)
+                logger.error(f"FireCrawl[{config_obj.api_url}] HTTP 错误: {error_msg}")
+
+                if e.response.status_code == 404:
+                    custom_msg = "地址异常"
+                elif e.response.status_code == 413:
+                    custom_msg = "文件大小超限制"
+                continue
+
+            except httpx.ConnectError as e:
+                logger.error(f"FireCrawl[{config_obj.api_url}] 连接错误: {e}")
+                custom_msg = "地址异常"
+                continue
+
+            except httpx.TimeoutException as e:
+                logger.error(f"FireCrawl[{config_obj.api_url}] 超时: {e}")
+                custom_msg = "服务超时"
+                continue
+
+            except V2APIError:
+                raise
+
+            except Exception as e:
+                error_msg = str(e)
+                logger.error(f"FireCrawl[{config_obj.api_url}] 爬取错误: {error_msg}")
+                continue
+
     raise V2APIError(
         code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
         msg=custom_msg,

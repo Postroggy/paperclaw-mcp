@@ -208,6 +208,31 @@ class WebSearchResultItem(BaseModel):
     summary: str = Field("", description="摘要")
 
 
+class WebFetchRequest(BaseModel):
+    """WebFetch 爬取请求模型"""
+
+    url: str = Field(..., description="目标 URL")
+    only_main_content: bool = Field(
+        default=True,
+        description="仅提取主要内容",
+    )
+    formats: list[str] | None = Field(
+        default=["markdown", "summary"],
+        description="输出格式列表，可选: markdown, summary, html",
+    )
+
+
+class WebFetchResultItem(BaseModel):
+    """WebFetch 爬取结果项"""
+
+    url: str = Field(..., description="原始 URL")
+    title: str = Field("", description="页面标题")
+    description: str = Field("", description="页面描述")
+    markdown: str = Field("", description="Markdown 格式内容")
+    summary: str = Field("", description="摘要")
+    language: str = Field("", description="页面语言")
+
+
 class PatentSearchResultItem(BaseModel):
     """PatentSearch 搜索结果项"""
 
