@@ -19,6 +19,7 @@ from src.error_codes import (
     FireCrawlScrapeErrorResponse,
     SuccessResponse,
     V2Response,
+    WebFetchSuccessResponse,
 )
 from src.exceptions import FireCrawlError, SerpAPIError, V2APIError
 from src.logger import logger
@@ -991,14 +992,11 @@ async def web_fetch_util(
 
                 data = result.get("data", {})
                 metadata = data.get("metadata", {})
-
                 result_item = WebFetchResultItem(
                     url=metadata.get("sourceURL", url),
                     title=metadata.get("title", ""),
-                    description=metadata.get("description", ""),
                     markdown=data.get("markdown", ""),
                     summary=data.get("summary", ""),
-                    language=metadata.get("language", ""),
                 )
 
                 logger.info(
@@ -1006,7 +1004,7 @@ async def web_fetch_util(
                     f"markdown_len={len(result_item.markdown)}"
                 )
 
-                return SuccessResponse(data=[result_item.model_dump()])
+                return WebFetchSuccessResponse(data=result_item.model_dump())
 
             except httpx.HTTPStatusError as e:
                 error_msg = str(e)

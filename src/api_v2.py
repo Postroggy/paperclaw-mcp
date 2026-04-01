@@ -109,16 +109,12 @@ async def web_search(request: WebSearchRequest) -> V2Response:
     {
         "code": 0,                                  // 状态码: 0=成功, -1=失败
         "msg": "ok",                                // 响应消息
-        "data": [                                   // 爬取结果列表（通常只有一项）
-            {
-                "url": "https://example.com",
-                "title": "页面标题",
-                "description": "页面描述",
-                "markdown": "Markdown 格式内容",
-                "summary": "页面摘要",
-                "language": "zh"
-            }
-        ]
+        "data": {                                   // 爬取结果（单个对象）
+            "url": "https://example.com",
+            "title": "标题",
+            "markdown": "Markdown 格式内容",
+            "summary": "摘要"
+        }
     }
     ```
 
@@ -133,16 +129,12 @@ async def web_search(request: WebSearchRequest) -> V2Response:
                     "example": {
                         "code": 0,
                         "msg": "ok",
-                        "data": [
-                            {
-                                "url": "https://example.com",
-                                "title": "示例页面标题",
-                                "description": "页面描述信息",
-                                "markdown": "# 标题\n\n正文内容...",
-                                "summary": "页面内容摘要",
-                                "language": "zh",
-                            }
-                        ],
+                        "data": {
+                            "url": "https://example.com",
+                            "title": "标题",
+                            "markdown": "Markdown 格式内容",
+                            "summary": "摘要",
+                        },
                     }
                 }
             },

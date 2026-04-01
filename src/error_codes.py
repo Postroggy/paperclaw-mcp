@@ -4,7 +4,7 @@
 """
 
 from enum import IntEnum
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Union
 
 from pydantic import BaseModel
 
@@ -91,7 +91,7 @@ class V2Response(BaseModel):
 
     code: int = ErrorCode.SUCCESS
     msg: str = ERROR_MESSAGES[ErrorCode.SUCCESS]
-    data: List[Dict[str, Any]] = []
+    data: Union[List[Dict[str, Any]], Dict[str, Any]] = []
 
 
 # ========== 成功响应 ==========
@@ -115,6 +115,28 @@ class SuccessResponse(V2Response):
             code=ErrorCode.SUCCESS,
             msg=ERROR_MESSAGES[ErrorCode.SUCCESS],
             data=data or [],
+            **kwargs,
+        )
+
+
+class WebFetchSuccessResponse(V2Response):
+    """WebFetch 成功响应（data 为单个对象）
+
+    Args:
+        data: 响应数据字典
+
+    Example:
+        return WebFetchSuccessResponse(data={"url": "...", "title": "..."})
+    """
+
+    code: int = ErrorCode.SUCCESS
+    msg: str = ERROR_MESSAGES[ErrorCode.SUCCESS]
+
+    def __init__(self, data: Dict[str, Any] | None = None, **kwargs):
+        super().__init__(
+            code=ErrorCode.SUCCESS,
+            msg=ERROR_MESSAGES[ErrorCode.SUCCESS],
+            data=data or {},
             **kwargs,
         )
 

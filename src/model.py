@@ -25,11 +25,13 @@ from src.error_codes import (  # noqa: F401
     QueryTooLongResponse,
     SuccessResponse,
     V2Response,
+    WebFetchSuccessResponse,
 )
 
 __all__ = [
     "V2Response",
     "SuccessResponse",
+    "WebFetchSuccessResponse",
     # 客户端错误
     "InvalidParamResponse",
     "MissingParamResponse",
@@ -225,12 +227,10 @@ class WebFetchRequest(BaseModel):
 class WebFetchResultItem(BaseModel):
     """WebFetch 爬取结果项"""
 
-    url: str = Field(..., description="原始 URL")
-    title: str = Field("", description="页面标题")
-    description: str = Field("", description="页面描述")
+    url: str = Field(..., description="链接地址")
+    title: str = Field(..., description="标题")
     markdown: str = Field("", description="Markdown 格式内容")
     summary: str = Field("", description="摘要")
-    language: str = Field("", description="页面语言")
 
 
 class PatentSearchResultItem(BaseModel):
