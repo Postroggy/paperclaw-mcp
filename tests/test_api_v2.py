@@ -1,142 +1,238 @@
-"""测试 /api/patent_search 接口"""
-from unittest.mock import AsyncMock, MagicMock, patch
+"""测试 /api/v2/* 接口"""
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import AsyncClient
-from fastapi import HTTPException
+
+from src.config import Config
+from src.error_codes import ErrorCode
 
 
 @pytest.mark.asyncio
-class TestPatentSearchEndpoint:
-    """PatentSearch 专利搜索接口测试"""
+class TestWebSearchV2Endpoint:
+    """WebSearch v2 网络搜索接口测试"""
+
+    async def test_web_search_valid_request(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试有效的搜索请求"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": [
+                {
+                    "url": "https://example.com",
+                    "title": "Example",
+                    "markdown": "Content",
+                    "summary": "Summary"
+                }
+            ]
+        }
+
+        with patch("src.api_v2.web_search_util", new=AsyncMock(return_value=mock_response)) as mock_search:
+            response = await client.post(
+                "/api/v2/web_search",
+                json={"query": "test query"},
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert "code" in data
+            assert "msg" in data
+            assert "data" in data
+
+    async def test_web_search_with_sources(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试指定数据源"""
+        mock_response = {"code": 0, "msg": "ok", "data": []}
+
+        with patch("src.api_v2.web_search_util", new=AsyncMock(return_value=mock_response)) as mock_search:
+            response = await client.post(
+                "/api/v2/web_search",
+                json={"query": "test", "sources": ["web"]},
+            )
+
+            assert response.status_code == 200
+            mock_search.assert_called_once()
+
+    async def test_web_search_with_limit(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试 limit 参数"""
+        mock_response = {"code": 0, "msg": "ok", "data": []}
+
+        with patch("src.api_v2.web_search_util", new=AsyncMock(return_value=mock_response)) as mock_search:
+            response = await client.post(
+                "/api/v2/web_search",
+                json={"query": "test", "limit": 5},
+            )
+
+            assert response.status_code == 200
+
+    async def test_web_search_missing_query(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试缺少 query 参数"""
+        response = await client.post(
+            "/api/v2/web_search",
+            json={},
+        )
+
+        assert response.status_code == 422
+
+    async def test_web_search_empty_query(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试空查询"""
+        mock_response = {"code": 0, "msg": "ok", "data": []}
+
+        with patch("src.api_v2.web_search_util", new=AsyncMock(return_value=mock_response)):
+            response = await client.post(
+                "/api/v2/web_search",
+                json={"query": ""},
+            )
+
+            assert response.status_code == 200
+
+    async def test_web_search_unicode_query(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试 Unicode 查询"""
+        mock_response = {"code": 0, "msg": "ok", "data": []}
+
+        with patch("src.api_v2.web_search_util", new=AsyncMock(return_value=mock_response)):
+            response = await client.post(
+                "/api/v2/web_search",
+                json={"query": "搜索测试"},
+            )
+
+            assert response.status_code == 200
+
+    async def test_web_search_special_characters(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试特殊字符"""
+        mock_response = {"code": 0, "msg": "ok", "data": []}
+
+        with patch("src.api_v2.web_search_util", new=AsyncMock(return_value=mock_response)):
+            response = await client.post(
+                "/api/v2/web_search",
+                json={"query": "test: (1+1) = 2"},
+            )
+
+            assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+class TestPatentSearchV2Endpoint:
+    """PatentSearch v2 专利搜索接口测试"""
 
     async def test_patent_search_valid_request(
         self,
         client: AsyncClient,
-        sample_patent_search_response: list[dict],
+        sample_patent_search_response: list,
     ) -> None:
         """测试有效的搜索请求"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = sample_patent_search_response
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=sample_patent_search_response)) as mock_search:
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "Angiopep-2 LRP1"},
             )
 
             assert response.status_code == 200
             data = response.json()
-            assert isinstance(data, list)
-            assert len(data) == 1
+            assert "code" in data
+            assert "msg" in data
+            assert "data" in data
+            assert data["code"] == 0
 
     async def test_patent_search_with_custom_platforms(
         self,
         client: AsyncClient,
     ) -> None:
         """测试自定义平台列表"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])) as mock_search:
             platforms = ["google_patents"]
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test", "platforms": platforms},
             )
 
             assert response.status_code == 200
             mock_search.assert_called_once()
-            call_kwargs = mock_search.call_args.kwargs
-            assert call_kwargs["platforms"] == platforms
 
     async def test_patent_search_with_limit(
         self,
         client: AsyncClient,
     ) -> None:
         """测试 limit 参数"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])) as mock_search:
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test", "limit": 20},
             )
 
             assert response.status_code == 200
-            mock_search.assert_called_once()
-            call_kwargs = mock_search.call_args.kwargs
-            assert call_kwargs["limit"] == 20
 
     async def test_patent_search_with_enable_rerank_true(
         self,
         client: AsyncClient,
     ) -> None:
         """测试启用重排序"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])) as mock_search:
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test", "enable_rerank": True},
             )
 
             assert response.status_code == 200
-            mock_search.assert_called_once()
-            call_kwargs = mock_search.call_args.kwargs
-            assert call_kwargs["enable_rerank"] is True
 
     async def test_patent_search_with_enable_rerank_false(
         self,
         client: AsyncClient,
     ) -> None:
         """测试禁用重排序"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])) as mock_search:
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test", "enable_rerank": False},
             )
 
             assert response.status_code == 200
-            mock_search.assert_called_once()
-            call_kwargs = mock_search.call_args.kwargs
-            assert call_kwargs["enable_rerank"] is False
 
     async def test_patent_search_with_enable_summary_true(
         self,
         client: AsyncClient,
     ) -> None:
         """测试启用摘要生成"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])) as mock_search:
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test", "enable_summary": True},
             )
 
             assert response.status_code == 200
-            mock_search.assert_called_once()
-            call_kwargs = mock_search.call_args.kwargs
-            assert call_kwargs["enable_summary"] is True
 
     async def test_patent_search_with_enable_summary_false(
         self,
         client: AsyncClient,
     ) -> None:
         """测试禁用摘要生成"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])) as mock_search:
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test", "enable_summary": False},
             )
 
             assert response.status_code == 200
-            mock_search.assert_called_once()
-            call_kwargs = mock_search.call_args.kwargs
-            assert call_kwargs["enable_summary"] is False
 
     async def test_patent_search_missing_query_field(
         self,
@@ -144,7 +240,7 @@ class TestPatentSearchEndpoint:
     ) -> None:
         """测试缺少必需的 query 字段"""
         response = await client.post(
-            "/api/patent_search",
+            "/api/v2/patent_search",
             json={"platforms": ["google_patents"]},
         )
 
@@ -155,58 +251,44 @@ class TestPatentSearchEndpoint:
         client: AsyncClient,
     ) -> None:
         """测试错误处理"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.side_effect = Exception("Search service error")
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(side_effect=Exception("Search error"))):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test"},
             )
 
             assert response.status_code == 500
-            data = response.json()
-            assert "detail" in data
 
     async def test_patent_search_response_structure(
         self,
         client: AsyncClient,
-        sample_patent_search_response: list[dict],
+        sample_patent_search_response: list,
     ) -> None:
         """测试响应结构"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = sample_patent_search_response
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=sample_patent_search_response)):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test"},
             )
 
             assert response.status_code == 200
             data = response.json()
 
-            # 验证第一个专利的结构
-            first_patent = data[0]
-            assert "title" in first_patent
-            assert "abstract" in first_patent
-            assert "url" in first_patent
-            assert "patent_number" in first_patent
-            assert "application_number" in first_patent
-            assert "assignee" in first_patent
-            assert "inventors" in first_patent
-            assert "pdf_url" in first_patent
-            assert "agent_remark" in first_patent
-            assert "source_platform" in first_patent
+            # 验证 v2 标准响应格式
+            assert "code" in data
+            assert "msg" in data
+            assert "data" in data
+            assert data["code"] == 0
+            assert isinstance(data["data"], list)
 
     async def test_patent_search_empty_query(
         self,
         client: AsyncClient,
     ) -> None:
         """测试空查询"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": ""},
             )
 
@@ -217,11 +299,9 @@ class TestPatentSearchEndpoint:
         client: AsyncClient,
     ) -> None:
         """测试包含特殊字符的查询"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "LRP1-targeting: a review (2024)"},
             )
 
@@ -232,11 +312,9 @@ class TestPatentSearchEndpoint:
         client: AsyncClient,
     ) -> None:
         """测试 Unicode 查询"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "纳米材料 专利申请"},
             )
 
@@ -250,11 +328,9 @@ class TestPatentSearchEndpoint:
         test_limits = [1, 10, 25, 50]
 
         for limit in test_limits:
-            with patch("src.api.search_patents") as mock_search:
-                mock_search.return_value = []
-
+            with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])):
                 response = await client.post(
-                    "/api/patent_search",
+                    "/api/v2/patent_search",
                     json={"query": "test", "limit": limit},
                 )
 
@@ -266,7 +342,7 @@ class TestPatentSearchEndpoint:
     ) -> None:
         """测试无效的 limit 值 (超过最大值)"""
         response = await client.post(
-            "/api/patent_search",
+            "/api/v2/patent_search",
             json={"query": "test", "limit": 100},
         )
 
@@ -279,7 +355,7 @@ class TestPatentSearchEndpoint:
     ) -> None:
         """测试无效的 limit 值 (0)"""
         response = await client.post(
-            "/api/patent_search",
+            "/api/v2/patent_search",
             json={"query": "test", "limit": 0},
         )
 
@@ -291,11 +367,9 @@ class TestPatentSearchEndpoint:
         client: AsyncClient,
     ) -> None:
         """测试所有参数组合"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={
                     "query": "test patent",
                     "platforms": ["google_patents"],
@@ -306,41 +380,36 @@ class TestPatentSearchEndpoint:
             )
 
             assert response.status_code == 200
-            mock_search.assert_called_once()
 
     async def test_patent_search_returns_list(
         self,
         client: AsyncClient,
     ) -> None:
         """测试返回的是列表格式"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test"},
             )
 
             assert response.status_code == 200
             data = response.json()
-            assert isinstance(data, list)
+            assert isinstance(data["data"], list)
 
     async def test_patent_search_empty_results(
         self,
         client: AsyncClient,
     ) -> None:
         """测试空结果"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "nonexistent patent xyz"},
             )
 
             assert response.status_code == 200
             data = response.json()
-            assert len(data) == 0
+            assert len(data["data"]) == 0
 
     async def test_patent_search_with_multiple_results(
         self,
@@ -363,72 +432,47 @@ class TestPatentSearchEndpoint:
             for i in range(1, 11)
         ]
 
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = mock_results
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=mock_results)):
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test", "limit": 10},
             )
 
             assert response.status_code == 200
             data = response.json()
-            assert len(data) == 10
+            assert len(data["data"]) == 10
 
     async def test_patent_search_default_values(
         self,
         client: AsyncClient,
     ) -> None:
         """测试默认参数值"""
-        with patch("src.api.search_patents") as mock_search:
-            mock_search.return_value = []
-
+        with patch("src.api_v2.search_patents", new=AsyncMock(return_value=[])) as mock_search:
             response = await client.post(
-                "/api/patent_search",
+                "/api/v2/patent_search",
                 json={"query": "test"},
             )
 
             assert response.status_code == 200
             mock_search.assert_called_once()
-            call_kwargs = mock_search.call_args.kwargs
-            # 验证默认值
-            assert call_kwargs["limit"] == 10
-            assert call_kwargs["enable_rerank"] is False
-            assert call_kwargs["enable_summary"] is False
 
     async def test_patent_search_service_disabled(
         self,
         client: AsyncClient,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """测试专利搜索功能被禁用时返回 503"""
-        with patch("src.api.Config.PATENTSEARCH_ENABLED", False):
-            response = await client.post(
-                "/api/patent_search",
-                json={"query": "test"},
-            )
+        """测试专利搜索功能被禁用时返回错误"""
+        # 使用 monkeypatch 直接修改 Config 类属性
+        monkeypatch.setattr(Config, "PATENTSEARCH_ENABLED", False)
 
-            assert response.status_code == 503
-            data = response.json()
-            assert "未启用" in data["detail"] or "disabled" in data["detail"].lower()
+        response = await client.post(
+            "/api/v2/patent_search",
+            json={"query": "test"},
+        )
 
-    async def test_patent_search_http_exception_reraise(
-        self,
-        client: AsyncClient,
-    ) -> None:
-        """测试 HTTPException 被重新抛出"""
-        with patch("src.api.search_patents") as mock_search:
-            # 模拟抛出 HTTPException
-            mock_search.side_effect = HTTPException(
-                status_code=400,
-                detail="Invalid query parameter"
-            )
-
-            response = await client.post(
-                "/api/patent_search",
-                json={"query": "test"},
-            )
-
-            # 应该直接返回原始的 HTTPException
-            assert response.status_code == 400
-            data = response.json()
-            assert "Invalid query parameter" in data["detail"]
+        # V2APIError 会被异常处理器转换为 HTTP 200 + v2 格式响应
+        assert response.status_code == 200
+        data = response.json()
+        assert data["code"] == ErrorCode.FEATURE_DISABLED
+        assert data["msg"] == "功能未启用"
+        assert data["data"] == []

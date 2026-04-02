@@ -25,11 +25,13 @@ from src.error_codes import (  # noqa: F401
     QueryTooLongResponse,
     SuccessResponse,
     V2Response,
+    WebFetchSuccessResponse,
 )
 
 __all__ = [
     "V2Response",
     "SuccessResponse",
+    "WebFetchSuccessResponse",
     # 客户端错误
     "InvalidParamResponse",
     "MissingParamResponse",
@@ -202,10 +204,33 @@ class FireCrawlSuccessResponse(BaseModel):
 class WebSearchResultItem(BaseModel):
     """WebSearch 搜索结果项"""
 
-    url: str
-    title: str
-    markdown: str | None = Field(None, description="Markdown 格式内容")
-    summary: str | None = Field(None, description="摘要")
+    url: str = Field(..., description="链接地址")
+    title: str = Field(..., description="标题")
+    markdown: str = Field("", description="Markdown 格式内容")
+    summary: str = Field("", description="摘要")
+
+
+class WebFetchRequest(BaseModel):
+    """WebFetch 爬取请求模型"""
+
+    url: str = Field(..., description="目标 URL")
+    only_main_content: bool = Field(
+        default=True,
+        description="仅提取主要内容",
+    )
+    formats: list[str] | None = Field(
+        default=["markdown", "summary"],
+        description="输出格式列表，可选: markdown, summary, html",
+    )
+
+
+class WebFetchResultItem(BaseModel):
+    """WebFetch 爬取结果项"""
+
+    url: str = Field(..., description="链接地址")
+    title: str = Field(..., description="标题")
+    markdown: str = Field("", description="Markdown 格式内容")
+    summary: str = Field("", description="摘要")
 
 
 class PatentSearchResultItem(BaseModel):

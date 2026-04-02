@@ -80,3 +80,23 @@ class PatentSearchError(ExternalServiceError):
 
     def __init__(self, detail: str = ""):
         super().__init__(service="专利检索", detail=detail)
+
+
+# v2 API 业务异常
+class V2APIError(Exception):
+    """v2 API 业务异常，携带错误码
+
+    用于 api_v2 接口的错误处理，异常会被中间件捕获并返回 v2 格式响应：
+    {"code": xxx, "msg": "xxx", "data": []}
+
+    注意：api_v2 接口统一返回 HTTP 200，通过业务 code 区分成功/失败。
+
+    Args:
+        code: 错误码（来自 ErrorCode 枚举）
+        msg: 错误消息
+    """
+
+    def __init__(self, code: int, msg: str):
+        self.code = code
+        self.msg = msg
+        super().__init__(f"[{code}] {msg}")

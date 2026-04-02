@@ -7,21 +7,23 @@ from urllib.parse import urlparse
 import httpx
 from async_lru import alru_cache
 from firecrawl import AsyncFirecrawl
-from firecrawl.v2.types import PDFParser, ScrapeOptions
+from firecrawl.v2.types import PDFParser
 
 from src.config import Config
 from src.error_codes import (
-    ConfigErrorResponse,
+    ERROR_MESSAGES,
+    ErrorCode,
     FireCrawlConfigErrorResponse,
     FireCrawlDNSErrorResponse,
     FireCrawlFileTooLargeResponse,
     FireCrawlScrapeErrorResponse,
     SuccessResponse,
     V2Response,
+    WebFetchSuccessResponse,
 )
-from src.exceptions import FireCrawlError, SerpAPIError
+from src.exceptions import FireCrawlError, SerpAPIError, V2APIError
 from src.logger import logger
-from src.model import FireCrawlSuccessResponse
+from src.model import FireCrawlSuccessResponse, WebFetchResultItem, WebSearchResultItem
 
 SERPAPI_API_KEYS = Config.SERPAPI_API_KEY.split(",")
 SERPER_API_KEYS = Config.SERPER_API_KEY.split(",")
@@ -678,6 +680,7 @@ async def web_search_util(
     sources: str = "web,news",
     limit: int = 10,
     only_main_content: bool = True,
+    location: str | None = None,
 ) -> V2Response:
     """
     使用 Firecrawl 搜索 API 执行网络搜索（带缓存）
@@ -687,6 +690,7 @@ async def web_search_util(
         sources: 数据源（逗号分隔字符串），可选: web, news
         limit: 返回结果数量上限
         only_main_content: 是否仅提取主要内容
+        location: 搜索位置（如 "China"）
 
     Returns:
         V2Response: 标准响应格式 {"data": [...], "code": 0, "msg": "ok"}
@@ -733,7 +737,10 @@ async def web_search_util(
                     )
 
     if not firecrawl_configs:
-        return FireCrawlConfigErrorResponse()
+        raise V2APIError(
+            code=ErrorCode.FIRECRAWL_CONFIG_ERROR,
+            msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_CONFIG_ERROR],
+        )
 
     # 将字符串 sources 转换为列表
     sources_list = [s.strip() for s in sources.split(",") if s.strip()]
@@ -746,57 +753,288 @@ async def web_search_util(
     for config_obj in firecrawl_configs:
         for api_key in config_obj.api_keys:
             try:
-                client = AsyncFirecrawl(
-                    api_url=config_obj.api_url,
-                    api_key=api_key,
-                )
+                # 构建请求 URL
+                api_url = f"{config_obj.api_url.rstrip('/')}/v2/search"
+
+                # 构建请求体
+                payload = {
+                    "query": query,
+                    "sources": sources_list,
+                    "categories": [],
+                    "limit": limit,
+                    "scrapeOptions": {
+                        "onlyMainContent": only_main_content,
+                        "excludeTags": ["img", "a"],
+                        "formats": ["markdown", "summary"],
+                        "parsers": ["pdf"],
+                    },
+                }
+
+                # 如果指定了 location，添加到请求体
+                if location:
+                    payload["location"] = location
+                # 如果查询包含中文，默认使用中国地区
+                elif contains_chinese(query):
+                    payload["location"] = "China"
+
+                headers = {
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                }
 
                 logger.info(
-                    f"使用 Firecrawl 搜索: query={query}, sources={sources_list}, limit={limit}"
+                    f"使用 Firecrawl 搜索: query={query}, sources={sources_list}, "
+                    f"limit={limit}, url={api_url}"
                 )
 
-                # 使用 Firecrawl v2 的 search 方法
-                result = await client.v2.search(
-                    query=query,
-                    sources=sources_list,  # type: ignore
-                    limit=limit,
-                    scrape_options=ScrapeOptions(
-                        formats=["markdown", "summary"],
-                        only_main_content=only_main_content,
-                        exclude_tags=["img", "a"],
-                        parsers=[PDFParser(mode="auto")],
-                    ),
-                )
+                async with httpx.AsyncClient(
+                    timeout=httpx.Timeout(300.0, connect=10.0)
+                ) as client:
+                    response = await client.post(
+                        api_url, json=payload, headers=headers
+                    )
+                    response.raise_for_status()
+                    result = response.json()
 
-                # 组合所有来源的结果
+                # 解析响应数据
+                # 响应格式: {"success": true, "data": {"web": [...], "news": [...]}}
+                if not result.get("success"):
+                    raise V2APIError(
+                        code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
+                        msg=result.get("error", "搜索失败"),
+                    )
+
+                data = result.get("data", {})
                 combined_data = []
-                if hasattr(result, "web") and result.web:
-                    combined_data.extend(result.web)
-                if hasattr(result, "news") and result.news:
-                    combined_data.extend(result.news)
+
+                # 提取 web 结果
+                for item in data.get("web", []):
+                    combined_data.append(item)
+                # 提取 news 结果
+                for item in data.get("news", []):
+                    combined_data.append(item)
 
                 logger.info(f"搜索成功，结果数: {len(combined_data)}")
-                result_data = [
-                    {
-                        "url": data.metadata.url,
-                        "title": data.metadata.title,
-                        "markdown": data.markdown,
-                        "summary": data.summary,
-                    }
-                    for data in combined_data
-                ]
+
+                # 统一处理结果格式
+                result_data = []
+                for item in combined_data:
+                    # 检查是否包含完整内容（有 markdown 或 summary 字段）
+                    has_markdown = "markdown" in item and item["markdown"]
+                    has_summary = "summary" in item and item["summary"]
+
+                    if has_markdown or has_summary:
+                        # Document 类型：包含完整内容
+                        result_data.append(
+                            WebSearchResultItem(
+                                url=item.get("url", ""),
+                                title=item.get("title", ""),
+                                markdown=item.get("markdown", ""),
+                                summary=item.get("summary", ""),
+                            ).model_dump()
+                        )
+                    else:
+                        # SearchResultWeb/News 类型：只有描述
+                        result_data.append(
+                            WebSearchResultItem(
+                                url=item.get("url", ""),
+                                title=item.get("title", ""),
+                                markdown="",
+                                summary=item.get("description", "")
+                                or item.get("snippet", ""),
+                            ).model_dump()
+                        )
+
                 return SuccessResponse(data=result_data)
+
+            except httpx.HTTPStatusError as e:
+                error_msg = str(e)
+                logger.error(f"FireCrawl[{config_obj.api_url}] HTTP 错误: {error_msg}")
+
+                if e.response.status_code == 404:
+                    custom_msg = "地址异常"
+                elif e.response.status_code == 413:
+                    custom_msg = "文件大小超限制"
+                continue
+
+            except httpx.ConnectError as e:
+                logger.error(f"FireCrawl[{config_obj.api_url}] 连接错误: {e}")
+                custom_msg = "地址异常"
+                continue
+
+            except httpx.TimeoutException as e:
+                logger.error(f"FireCrawl[{config_obj.api_url}] 超时: {e}")
+                custom_msg = "服务超时"
+                continue
+
+            except V2APIError:
+                raise
 
             except Exception as e:
                 error_msg = str(e)
                 logger.error(f"FireCrawl[{config_obj.api_url}] 搜索错误: {error_msg}")
-
-                # 根据错误消息类型返回具体错误
-                if "DNS resolution failed" in error_msg:
-                    return FireCrawlDNSErrorResponse()
-                if "File size exceeds" in error_msg:
-                    return FireCrawlFileTooLargeResponse()
                 continue
 
     # 所有配置都失败
-    return FireCrawlScrapeErrorResponse()
+    raise V2APIError(
+        code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
+        msg=custom_msg,
+    )
+
+
+@alru_cache(maxsize=Config.REALTIME_CACHE_MAXSIZE, ttl=Config.REALTIME_CACHE_TTL)
+async def web_fetch_util(
+    url: str,
+    only_main_content: bool = True,
+    formats: str = "markdown,summary",
+) -> V2Response:
+    """
+    使用 Firecrawl v2 Scrape API 爬取指定 URL 内容（带缓存）
+
+    Args:
+        url: 目标 URL
+        only_main_content: 是否仅提取主要内容
+        formats: 输出格式（逗号分隔字符串），可选: markdown, summary, html
+
+    Returns:
+        V2Response: 标准响应格式 {"data": [...], "code": 0, "msg": "ok"}
+
+    Raises:
+        V2APIError: 爬取失败时抛出
+    """
+    # 构建配置列表
+    firecrawl_configs: list[FireCrawlConfig] = []
+
+    priority_order = [
+        p.strip().upper()
+        for p in Config.FIRECRAWL_PRIORITY.split(",")
+        if p.strip().upper() in {"SELF", "CLOUD"}
+    ]
+    if not priority_order:
+        priority_order = ["SELF", "CLOUD"]
+
+    for priority in priority_order:
+        if priority == "SELF":
+            if Config.SELF_FIRECRAWL_SERVER:
+                local_keys = list(
+                    filter(None, Config.SELF_FIRECRAWL_API_KEY.split(","))
+                )
+                if local_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=local_keys,
+                            api_url=Config.SELF_FIRECRAWL_SERVER,
+                            timeout=Config.SELF_FIRECRAWL_TIMEOUT,
+                        )
+                    )
+        elif priority == "CLOUD":
+            if FIRECRAWL_API_KEYS and Config.FIRECRAWL_SERVER:
+                api_keys = list(filter(None, FIRECRAWL_API_KEYS))
+                if api_keys:
+                    firecrawl_configs.append(
+                        FireCrawlConfig(
+                            api_keys=api_keys,
+                            api_url=Config.FIRECRAWL_SERVER,
+                            timeout=Config.FIRECRAWL_TIMEOUT,
+                        )
+                    )
+
+    if not firecrawl_configs:
+        raise V2APIError(
+            code=ErrorCode.FIRECRAWL_CONFIG_ERROR,
+            msg=ERROR_MESSAGES[ErrorCode.FIRECRAWL_CONFIG_ERROR],
+        )
+
+    # 解析 formats
+    formats_list = [f.strip() for f in formats.split(",") if f.strip()]
+    if not formats_list:
+        formats_list = ["markdown", "summary"]
+
+    custom_msg = "服务异常"
+
+    for config_obj in firecrawl_configs:
+        for api_key in config_obj.api_keys:
+            try:
+                api_url = f"{config_obj.api_url.rstrip('/')}/v2/scrape"
+
+                payload: dict = {
+                    "url": url,
+                    "onlyMainContent": only_main_content,
+                    "excludeTags": ["img", "a"],
+                    "formats": formats_list,
+                }
+
+                # PDF URL 使用 PDF 解析器
+                if is_pdf_url(url):
+                    payload["parsers"] = ["pdf"]
+
+                headers = {
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                }
+
+                logger.info(f"使用 Firecrawl v2 Scrape: url={url}, formats={formats_list}")
+
+                async with httpx.AsyncClient(
+                    timeout=httpx.Timeout(300.0, connect=10.0)
+                ) as client:
+                    response = await client.post(
+                        api_url, json=payload, headers=headers
+                    )
+                    response.raise_for_status()
+                    result = response.json()
+
+                if not result.get("success"):
+                    raise V2APIError(
+                        code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
+                        msg=result.get("error", "爬取失败"),
+                    )
+
+                data = result.get("data", {})
+                metadata = data.get("metadata", {})
+                result_item = WebFetchResultItem(
+                    url=metadata.get("sourceURL", url),
+                    title=metadata.get("title", ""),
+                    markdown=data.get("markdown", ""),
+                    summary=data.get("summary", ""),
+                )
+
+                logger.info(
+                    f"爬取成功: title={result_item.title[:30]}, "
+                    f"markdown_len={len(result_item.markdown)}"
+                )
+
+                return WebFetchSuccessResponse(data=result_item.model_dump())
+
+            except httpx.HTTPStatusError as e:
+                error_msg = str(e)
+                logger.error(f"FireCrawl[{config_obj.api_url}] HTTP 错误: {error_msg}")
+
+                if e.response.status_code == 404:
+                    custom_msg = "地址异常"
+                elif e.response.status_code == 413:
+                    custom_msg = "文件大小超限制"
+                continue
+
+            except httpx.ConnectError as e:
+                logger.error(f"FireCrawl[{config_obj.api_url}] 连接错误: {e}")
+                custom_msg = "地址异常"
+                continue
+
+            except httpx.TimeoutException as e:
+                logger.error(f"FireCrawl[{config_obj.api_url}] 超时: {e}")
+                custom_msg = "服务超时"
+                continue
+
+            except V2APIError:
+                raise
+
+            except Exception as e:
+                error_msg = str(e)
+                logger.error(f"FireCrawl[{config_obj.api_url}] 爬取错误: {error_msg}")
+                continue
+
+    raise V2APIError(
+        code=ErrorCode.FIRECRAWL_SCRAPE_ERROR,
+        msg=custom_msg,
+    )
