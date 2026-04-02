@@ -206,6 +206,21 @@ class TestMarkdownToPDFService:
             full_html,
         )
 
+    def test_page_bottom_right_disclaimer_watermark_is_present(self) -> None:
+        """完整 HTML 应包含右下角免责声明水印。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>正文</p>")
+
+        assert '.page-watermark-disclaimer {' in full_html
+        assert "position: fixed;" in full_html
+        assert "right: 0.42in;" in full_html
+        assert "bottom: -0.08in;" in full_html
+        assert "text-align: right;" in full_html
+        assert "font-size: 11px;" in full_html
+        assert "white-space: nowrap;" in full_html
+        assert "本报告由AI自动生成，有可能产生错误，请仔细甄别" in full_html
+        assert '<div class="page-watermark-disclaimer">本报告由AI自动生成，有可能产生错误，请仔细甄别</div>' in full_html
+
     def test_page_top_watermark_includes_agent_info(self) -> None:
         """传入 agent_info 时，水印应包含对应研究主体信息。"""
         service = MarkdownToPDFService()

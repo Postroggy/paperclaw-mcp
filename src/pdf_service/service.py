@@ -648,6 +648,7 @@ class MarkdownToPDFService:
         """
         watermark_agent_suffix = f"{agent_info}研究报告" if agent_info else "研究报告"
         watermark_text = f"{date.today():%m%d}-谷硅动力硅基实验室-{watermark_agent_suffix}"
+        disclaimer_text = "本报告由AI自动生成，有可能产生错误，请仔细甄别"
         safe_agent_info = html.escape(agent_info, quote=True) if agent_info else ""
         agent_meta = (
             f'\n    <meta name="agent-info" content="{safe_agent_info}">'
@@ -733,6 +734,25 @@ class MarkdownToPDFService:
             text-align: left;
             font-size: 14px;
             line-height: 1.1;
+            color: rgba(70, 70, 70, 0.48);
+            font-family: "Noto Sans", "Segoe UI", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+            font-variant-numeric: proportional-nums;
+            font-variant-east-asian: proportional-width;
+            letter-spacing: 0;
+            word-spacing: 0;
+            z-index: 1;
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+        }}
+
+        .page-watermark-disclaimer {{
+            position: fixed;
+            right: 0.42in;
+            bottom: -0.08in;
+            text-align: right;
+            font-size: 11px;
+            line-height: 1.2;
             color: rgba(70, 70, 70, 0.48);
             font-family: "Noto Sans", "Segoe UI", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
             font-variant-numeric: proportional-nums;
@@ -1015,6 +1035,7 @@ class MarkdownToPDFService:
 </head>
 <body>
     <div class="page-watermark">{watermark_text}</div>
+    <div class="page-watermark-disclaimer">{disclaimer_text}</div>
     <div class="a4-content">
         {content}
     </div>
