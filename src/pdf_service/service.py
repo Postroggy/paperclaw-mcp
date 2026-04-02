@@ -636,18 +636,31 @@ class MarkdownToPDFService:
 
         return re.sub(pattern, replace_func, html_content)
 
-    def generate_full_html(self, content: str, title: str = "Document") -> str:
+    def generate_full_html(
+        self,
+        content: str,
+        title: str = "Document",
+        agent_info: Optional[str] = None,
+    ) -> str:
         """
         生成完整的 HTML 页面，包含样式和 MathJax
         参考 Go 代码中的 GenerateFullHTMLWithMathJax
         """
-        watermark_text = f"{date.today():%Y-%m-%d}-谷硅动力"
+        watermark_agent_suffix = f"{agent_info}研究报告" if agent_info else "研究报告"
+        watermark_text = f"{date.today():%m%d}-谷硅动力硅基实验室-{watermark_agent_suffix}"
+        safe_agent_info = html.escape(agent_info, quote=True) if agent_info else ""
+        agent_meta = (
+            f'\n    <meta name="agent-info" content="{safe_agent_info}">'
+            if safe_agent_info
+            else ""
+        )
         return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {agent_meta}
     <title>{title}</title>
     <script>
         window.MathJax = {{
@@ -1143,7 +1156,8 @@ class MarkdownToPDFService:
     async def convert_to_pdf(
         self,
         markdown_content: str,
-        title: str = "Document"
+        title: str = "Document",
+        agent_info: Optional[str] = None,
     ) -> bytes:
         """
         将 Markdown 内容转换为 PDF
@@ -1152,7 +1166,7 @@ class MarkdownToPDFService:
         html_content = self.markdown_to_html(markdown_content)
 
         # 2. 生成完整 HTML（带样式和 MathJax）
-        full_html = self.generate_full_html(html_content, title)
+        full_html = self.generate_full_html(html_content, title, agent_info)
 
         # 3. 内联图片
         full_html = await self.inline_images(full_html)

@@ -21,6 +21,7 @@ class MarkdownToPDFRequest(BaseModel):
     """Markdown 转 PDF 请求"""
     content: str
     title: Optional[str] = "Document"
+    agent_info: Optional[str] = None
 
 
 class APIResponse(BaseModel):
@@ -34,7 +35,8 @@ class APIResponse(BaseModel):
 async def markdown_to_pdf(
     file: Optional[UploadFile] = File(None),
     content: Optional[str] = Form(None),
-    title: Optional[str] = Form("Document")
+    title: Optional[str] = Form("Document"),
+    agent_info: Optional[str] = Form(None),
 ):
     """
     Markdown 转 PDF 接口
@@ -43,6 +45,7 @@ async def markdown_to_pdf(
     - file: 上传的 markdown 文件（可选）
     - content: 直接传递的 markdown 内容（可选，与 file 二选一）
     - title: PDF 文档标题（可选，默认 "Document"）
+    - agent_info: Agent 补充信息（可选，字符串）
 
     返回:
     - 成功: 返回 PDF 文件（application/pdf）
@@ -89,7 +92,7 @@ async def markdown_to_pdf(
             )
 
         # 转换为 PDF
-        pdf_bytes = await service.convert_to_pdf(markdown_content, title)
+        pdf_bytes = await service.convert_to_pdf(markdown_content, title, agent_info)
 
         # 返回 PDF 文件
         return Response(

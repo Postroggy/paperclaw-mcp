@@ -202,6 +202,28 @@ class TestMarkdownToPDFService:
         assert "letter-spacing: 0;" in full_html
         assert "word-spacing: 0;" in full_html
         assert re.search(
-            r'<div class="page-watermark">\d{4}-\d{2}-\d{2}-谷硅动力</div>',
+            r'<div class="page-watermark">\d{4}-谷硅动力硅基实验室-研究报告</div>',
             full_html,
         )
+
+    def test_page_top_watermark_includes_agent_info(self) -> None:
+        """传入 agent_info 时，水印应包含对应研究主体信息。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>正文</p>", agent_info="AlphaAgent")
+
+        assert re.search(
+            r'<div class="page-watermark">\d{4}-谷硅动力硅基实验室-AlphaAgent研究报告</div>',
+            full_html,
+        )
+
+    def test_generate_full_html_includes_optional_agent_info_meta(self) -> None:
+        """传入 agent_info 时，应作为安全转义后的 meta 信息写入 HTML。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            "<p>正文</p>",
+            title="Document",
+            agent_info='agent "alpha" <beta>',
+        )
+
+        assert '<meta name="agent-info" content="agent &quot;alpha&quot; &lt;beta&gt;">' in full_html
