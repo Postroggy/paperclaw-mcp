@@ -476,3 +476,228 @@ class TestPatentSearchV2Endpoint:
         assert data["code"] == ErrorCode.FEATURE_DISABLED
         assert data["msg"] == "功能未启用"
         assert data["data"] == []
+
+
+@pytest.mark.asyncio
+class TestWebFetchV2Endpoint:
+    """WebFetch v2 爬取接口测试"""
+
+    async def test_web_fetch_valid_request(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试有效的爬取请求"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {
+                "url": "https://example.com",
+                "title": "Example",
+                "markdown": "# Content",
+                "summary": "Summary",
+            },
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)):
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={"url": "https://example.com"},
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["code"] == 0
+            assert data["msg"] == "ok"
+            assert data["data"]["url"] == "https://example.com"
+            assert data["data"]["title"] == "Example"
+
+    async def test_web_fetch_missing_url(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试缺少 url 参数"""
+        response = await client.post(
+            "/api/v2/web_fetch",
+            json={},
+        )
+
+        assert response.status_code == 422
+
+    async def test_web_fetch_with_custom_formats(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试自定义 formats 参数"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {"url": "https://example.com", "title": "", "markdown": "", "summary": ""},
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)) as mock_fetch:
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={
+                    "url": "https://example.com",
+                    "formats": ["markdown"],
+                },
+            )
+
+            assert response.status_code == 200
+            # 验证 web_fetch_util 被调用时 formats 为逗号分隔字符串
+            call_kwargs = mock_fetch.call_args[1]
+            assert call_kwargs["formats"] == "markdown"
+
+    async def test_web_fetch_with_only_main_content_false(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试 only_main_content=false 参数"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {"url": "https://example.com", "title": "", "markdown": "full page", "summary": ""},
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)) as mock_fetch:
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={
+                    "url": "https://example.com",
+                    "only_main_content": False,
+                },
+            )
+
+            assert response.status_code == 200
+            call_kwargs = mock_fetch.call_args[1]
+            assert call_kwargs["only_main_content"] is False
+
+    async def test_web_fetch_default_formats(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试默认 formats 参数传递"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {"url": "https://example.com", "title": "", "markdown": "", "summary": ""},
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)) as mock_fetch:
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={"url": "https://example.com"},
+            )
+
+            assert response.status_code == 200
+            call_kwargs = mock_fetch.call_args[1]
+            # 默认 formats 为 ["markdown", "summary"] → "markdown,summary"
+            assert call_kwargs["formats"] == "markdown,summary"
+
+    async def test_web_fetch_null_formats_uses_default(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试 formats=null 时使用默认值"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {"url": "https://example.com", "title": "", "markdown": "", "summary": ""},
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)) as mock_fetch:
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={"url": "https://example.com", "formats": None},
+            )
+
+            assert response.status_code == 200
+            call_kwargs = mock_fetch.call_args[1]
+            assert call_kwargs["formats"] == "markdown,summary"
+
+    async def test_web_fetch_response_data_is_dict(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试响应 data 为字典而非列表"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {
+                "url": "https://example.com",
+                "title": "Test Title",
+                "markdown": "# Content",
+                "summary": "Summary",
+            },
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)):
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={"url": "https://example.com"},
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert isinstance(data["data"], dict)
+            assert "url" in data["data"]
+            assert "title" in data["data"]
+
+    async def test_web_fetch_error_handling(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试爬取错误处理"""
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(side_effect=Exception("Fetch error"))):
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={"url": "https://example.com"},
+            )
+
+            assert response.status_code == 500
+
+    async def test_web_fetch_unicode_url(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试 Unicode URL"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {"url": "https://example.com/页面", "title": "中文标题", "markdown": "", "summary": ""},
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)):
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={"url": "https://example.com/页面"},
+            )
+
+            assert response.status_code == 200
+
+    async def test_web_fetch_all_params(
+        self,
+        client: AsyncClient,
+    ) -> None:
+        """测试所有参数组合"""
+        mock_response = {
+            "code": 0,
+            "msg": "ok",
+            "data": {"url": "https://example.com", "title": "", "markdown": "", "summary": ""},
+        }
+
+        with patch("src.api_v2.web_fetch_util", new=AsyncMock(return_value=mock_response)) as mock_fetch:
+            response = await client.post(
+                "/api/v2/web_fetch",
+                json={
+                    "url": "https://example.com",
+                    "only_main_content": True,
+                    "formats": ["markdown", "summary", "html"],
+                },
+            )
+
+            assert response.status_code == 200
+            call_kwargs = mock_fetch.call_args[1]
+            assert call_kwargs["url"] == "https://example.com"
+            assert call_kwargs["only_main_content"] is True
+            assert call_kwargs["formats"] == "markdown,summary,html"
