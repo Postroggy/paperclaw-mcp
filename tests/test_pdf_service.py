@@ -194,9 +194,9 @@ class TestMarkdownToPDFService:
 
         assert '.page-watermark {' in full_html
         assert "position: fixed;" in full_html
-        assert "top: -0.42in;" in full_html
-        assert "left: 0.42in;" in full_html
-        assert "font-size: 14px;" in full_html
+        assert "top: -0.3in;" in full_html
+        assert "left: 0.1in;" in full_html
+        assert "font-size: 13px;" in full_html
         assert "color: rgba(70, 70, 70, 0.48);" in full_html
         assert 'font-variant-east-asian: proportional-width;' in full_html
         assert "letter-spacing: 0;" in full_html
@@ -213,10 +213,10 @@ class TestMarkdownToPDFService:
 
         assert '.page-watermark-disclaimer {' in full_html
         assert "position: fixed;" in full_html
-        assert "right: 0.42in;" in full_html
-        assert "bottom: 0.06in;" in full_html
+        assert "right: 0.1in;" in full_html
+        assert "bottom: -0.2in;" in full_html
         assert "text-align: right;" in full_html
-        assert "font-size: 11px;" in full_html
+        assert "font-size: 12px;" in full_html
         assert "white-space: nowrap;" in full_html
         assert "本报告由AI自动生成，有可能产生错误，请仔细甄别" in full_html
         assert '<div class="page-watermark-disclaimer">本报告由AI自动生成，有可能产生错误，请仔细甄别</div>' in full_html
