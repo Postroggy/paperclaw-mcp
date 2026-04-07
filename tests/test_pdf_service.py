@@ -202,7 +202,7 @@ class TestMarkdownToPDFService:
         assert "letter-spacing: 0;" in full_html
         assert "word-spacing: 0;" in full_html
         assert re.search(
-            r'<div class="page-watermark">\d{4}-谷硅动力硅基实验室-研究报告</div>',
+            r'<div class="page-watermark">\d{2}-\d{2}-\d{2}-谷硅动力硅基实验室-研究报告</div>',
             full_html,
         )
 
@@ -227,7 +227,7 @@ class TestMarkdownToPDFService:
         full_html = service.generate_full_html("<p>正文</p>", agent_info="AlphaAgent")
 
         assert re.search(
-            r'<div class="page-watermark">\d{4}-谷硅动力硅基实验室-AlphaAgent研究报告</div>',
+            r'<div class="page-watermark">\d{2}-\d{2}-\d{2}-谷硅动力硅基实验室-AlphaAgent研究报告</div>',
             full_html,
         )
 

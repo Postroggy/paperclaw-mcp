@@ -647,7 +647,7 @@ class MarkdownToPDFService:
         参考 Go 代码中的 GenerateFullHTMLWithMathJax
         """
         watermark_agent_suffix = f"{agent_info}研究报告" if agent_info else "研究报告"
-        watermark_text = f"{date.today():%m%d}-谷硅动力硅基实验室-{watermark_agent_suffix}"
+        watermark_text = f"{date.today():%y-%m-%d}-谷硅动力硅基实验室-{watermark_agent_suffix}"
         disclaimer_text = "本报告由AI自动生成，有可能产生错误，请仔细甄别"
         safe_agent_info = html.escape(agent_info, quote=True) if agent_info else ""
         agent_meta = (
