@@ -726,10 +726,10 @@ class MarkdownToPDFService:
             background-color: white;
         }}
 
-        /* WeasyPrint 中 fixed 元素会在每页重复渲染，用于页顶水印 */
+        /* WeasyPrint 中 fixed 元素会在每页重复渲染，用于页边水印 */
         .page-watermark {{
             position: fixed;
-            top: -0.3in;
+            top: -0.42in;
             left: 0.42in;
             text-align: left;
             font-size: 14px;
@@ -749,7 +749,7 @@ class MarkdownToPDFService:
         .page-watermark-disclaimer {{
             position: fixed;
             right: 0.42in;
-            bottom: -0.08in;
+            bottom: 0.06in;
             text-align: right;
             font-size: 11px;
             line-height: 1.2;
