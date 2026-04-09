@@ -7,11 +7,19 @@ import html
 import mimetypes
 import re
 import tempfile
+from datetime import date
 from typing import Optional
 from pathlib import Path
 
 import mistune
 from weasyprint import HTML
+
+# latex2mathml 是可选的，用于服务端将 TeX 公式转换为 MathML（WeasyPrint 可直接渲染）
+try:
+    from latex2mathml.converter import convert as latex2mathml_convert
+    LATEX2MATHML_AVAILABLE = True
+except ImportError:
+    LATEX2MATHML_AVAILABLE = False
 
 # aiohttp 是可选的，用于下载远程图片
 try:
@@ -35,7 +43,17 @@ class MarkdownToPDFService:
     _COMPACT_TOKEN_RE = re.compile(
         r'(?<![A-Za-z0-9_&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+,\-~][A-Za-z0-9]+)*%?)(?![A-Za-z0-9_;])'
     )
-    _COMPACT_TOKEN_SKIP_TAGS = {"code", "pre", "script", "style"}
+    _COMPACT_TOKEN_SKIP_TAGS = {
+        "code", "pre", "script", "style",
+        # MathML 标签内不得再做 token 包裹，否则会破坏公式结构
+        "math", "mrow", "mi", "mn", "mo", "mtext", "msub", "msup", "msubsup",
+        "mfrac", "munderover", "munder", "mover", "msqrt", "mroot",
+        "mtable", "mtr", "mtd", "semantics", "annotation", "annotation-xml",
+    }
+    _MATH_SKIP_TAGS = {"code", "pre", "script", "style"}
+    _DISPLAY_MATH_RE = re.compile(r'(?<!\\)\$\$(.+?)(?<!\\)\$\$', re.DOTALL)
+    _INLINE_MATH_RE = re.compile(r'(?<!\\)\$(?!\$)(.+?)(?<!\\)\$(?!\$)', re.DOTALL)
+    _WORD_JOINER = "\u2060"
 
     def __init__(self):
         # 初始化 mistune，配置扩展
@@ -114,7 +132,8 @@ class MarkdownToPDFService:
             parts = [p.strip() for p in re.split(r'[,，]', inner)]
             parts = [p for p in parts if p]
             nums_str = ''.join(f'[{p}]' for p in parts)
-            return f'<sup class="footnote-sup">{nums_str}</sup>'
+            # 通过 U+2060 (WORD JOINER) 将上标与前一字符绑定，避免换行时上标掉到下一行行首。
+            return f'{self._WORD_JOINER}<sup class="footnote-sup">{nums_str}</sup>'
 
         # (?<=[^\n]) 确保 [ 前面至少有一个非换行字符，
         # 从而跳过行首的参考文献列表项（如 "[1] Smith..."）。
@@ -191,7 +210,8 @@ class MarkdownToPDFService:
 
         # 每个数字单独生成 [num]，合并在 sup 中
         nums_str = ''.join([f"[{n}]" for n in nums])
-        return f'<sup class="footnote-sup">{nums_str}</sup>'
+        # 通过 U+2060 (WORD JOINER) 将上标与前一字符绑定，避免换行时上标掉到下一行行首。
+        return f'{self._WORD_JOINER}<sup class="footnote-sup">{nums_str}</sup>'
 
     def _escape_pipe_in_bold_within_table_lines(self, content: str) -> str:
         """
@@ -445,6 +465,9 @@ class MarkdownToPDFService:
         # 后处理：确保脚注和代码块正确显示
         html_content = self._post_process_html(html_content)
 
+        # 服务端将 TeX 公式转换为 MathML，避免依赖前端 MathJax（WeasyPrint 不执行 JS）
+        html_content = self._render_tex_math_to_mathml(html_content)
+
         # 为含数字的紧凑 token（如 p53、SOD1、2024）单独包裹样式，
         # 避免在 CJK 段落字体和自动断行下出现异常拉伸。
         html_content = self._wrap_compact_tokens(html_content)
@@ -538,6 +561,69 @@ class MarkdownToPDFService:
 
         return ''.join(result)
 
+    def _render_tex_math_to_mathml(self, html_content: str) -> str:
+        """将 HTML 文本节点中的 TeX 公式（$...$/$$...$$）转换为 MathML。"""
+        parts = re.split(r'(<[^>]+>)', html_content)
+        result: list[str] = []
+        open_tags: list[str] = []
+
+        for part in parts:
+            if not part:
+                continue
+
+            if part.startswith('<') and part.endswith('>'):
+                tag_match = re.match(r'<\s*(/)?\s*([a-zA-Z0-9\-]+)', part)
+                if tag_match:
+                    is_closing = bool(tag_match.group(1))
+                    tag_name = tag_match.group(2).lower()
+                    is_self_closing = part.rstrip().endswith('/>')
+
+                    if is_closing:
+                        for idx in range(len(open_tags) - 1, -1, -1):
+                            if open_tags[idx] == tag_name:
+                                open_tags.pop(idx)
+                                break
+                    elif not is_self_closing:
+                        open_tags.append(tag_name)
+
+                result.append(part)
+                continue
+
+            if any(tag in self._MATH_SKIP_TAGS for tag in open_tags):
+                result.append(part)
+                continue
+
+            replaced = self._DISPLAY_MATH_RE.sub(
+                lambda m: self._convert_tex_match_to_mathml(m.group(1), display=True) or m.group(0),
+                part,
+            )
+            replaced = self._INLINE_MATH_RE.sub(
+                lambda m: self._convert_tex_match_to_mathml(m.group(1), display=False) or m.group(0),
+                replaced,
+            )
+            result.append(replaced)
+
+        return ''.join(result)
+
+    @staticmethod
+    def _convert_tex_match_to_mathml(tex: str, display: bool) -> str | None:
+        """将 TeX 片段转换为带容器的 MathML；失败时返回 None。"""
+        expression = tex.strip()
+        if not expression:
+            return None
+
+        if not LATEX2MATHML_AVAILABLE:
+            return None
+
+        try:
+            mathml = latex2mathml_convert(expression)
+        except Exception:
+            return None
+
+        if display:
+            return f'<div class="math-display">{mathml}</div>'
+        return f'<span class="math-inline">{mathml}</span>'
+
     def _restore_emoji_spaces(self, html_content: str) -> str:
         """恢复表情符号前面的空格（将临时标记转换为 HTML 实体）"""
         # 匹配临时标记 [[SPACE:n]] 并替换为 br + &nbsp;
@@ -550,17 +636,32 @@ class MarkdownToPDFService:
 
         return re.sub(pattern, replace_func, html_content)
 
-    def generate_full_html(self, content: str, title: str = "Document") -> str:
+    def generate_full_html(
+        self,
+        content: str,
+        title: str = "Document",
+        agent_info: Optional[str] = None,
+    ) -> str:
         """
         生成完整的 HTML 页面，包含样式和 MathJax
         参考 Go 代码中的 GenerateFullHTMLWithMathJax
         """
+        watermark_agent_suffix = f"{agent_info}研究报告" if agent_info else "研究报告"
+        watermark_text = f"{date.today():%y-%m-%d}-谷硅动力硅基实验室-{watermark_agent_suffix}"
+        disclaimer_text = "本报告由AI自动生成，有可能产生错误，请仔细甄别"
+        safe_agent_info = html.escape(agent_info, quote=True) if agent_info else ""
+        agent_meta = (
+            f'\n    <meta name="agent-info" content="{safe_agent_info}">'
+            if safe_agent_info
+            else ""
+        )
         return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {agent_meta}
     <title>{title}</title>
     <script>
         window.MathJax = {{
@@ -610,7 +711,7 @@ class MarkdownToPDFService:
     <style>
         @page {{
             size: A4;
-            margin: 0.4in;
+            margin: 0.5in 0.4in 0.4in 0.4in;
         }}
 
         body {{
@@ -623,6 +724,45 @@ class MarkdownToPDFService:
             box-sizing: border-box;
             font-size: 16px;
             background-color: white;
+        }}
+
+        /* WeasyPrint 中 fixed 元素会在每页重复渲染，用于页边水印 */
+        .page-watermark {{
+            position: fixed;
+            top: -0.3in;
+            left: 0.1in;
+            text-align: left;
+            font-size: 13px;
+            line-height: 1.1;
+            color: rgba(70, 70, 70, 0.48);
+            font-family: "Noto Sans", "Segoe UI", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+            font-variant-numeric: proportional-nums;
+            font-variant-east-asian: proportional-width;
+            letter-spacing: 0;
+            word-spacing: 0;
+            z-index: 1;
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+        }}
+
+        .page-watermark-disclaimer {{
+            position: fixed;
+            right: 0.1in;
+            bottom: -0.2in;
+            text-align: right;
+            font-size: 12px;
+            line-height: 1.2;
+            color: rgba(70, 70, 70, 0.48);
+            font-family: "Noto Sans", "Segoe UI", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+            font-variant-numeric: proportional-nums;
+            font-variant-east-asian: proportional-width;
+            letter-spacing: 0;
+            word-spacing: 0;
+            z-index: 1;
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
         }}
 
         sup {{
@@ -654,8 +794,10 @@ class MarkdownToPDFService:
             color: #0066cc;
             font-weight: normal;
             text-decoration: none;
-            margin: 0 0.1em;
-            padding: 0 0.05em;
+            display: inline;
+            white-space: nowrap;
+            margin: 0 0 0 0.02em;
+            padding: 0;
         }}
 
         @media print {{
@@ -800,15 +942,46 @@ class MarkdownToPDFService:
             -webkit-text-size-adjust: 100%;
         }}
 
-        /* 脚注前面强制换行 */
-        .footnote-sup {{
+        .math-inline {{
             display: inline-block;
+            vertical-align: middle;
         }}
 
-        /* 脚注在段落开头时，前面添加换行 */
+        .math-display {{
+            display: block;
+            margin: 0.6em 0;
+            text-align: center;
+        }}
+
+        /* MathML 公式强制使用拉丁/数学字体，避免继承 CJK 字体后字母数字间距过宽 */
+        .math-inline math,
+        .math-display math,
+        math {{
+            font-family: "STIX Two Math", "Cambria Math", "Noto Sans", "Times New Roman", serif;
+            font-kerning: normal;
+            font-variant-ligatures: normal;
+            font-variant-east-asian: proportional-width;
+            letter-spacing: 0em;
+            word-spacing: 0em;
+            text-rendering: geometricPrecision;
+        }}
+
+        .math-inline math mi,
+        .math-inline math mn,
+        .math-inline math mo,
+        .math-inline math mtext,
+        .math-display math mi,
+        .math-display math mn,
+        .math-display math mo,
+        .math-display math mtext {{
+            letter-spacing: 0em;
+            word-spacing: 0em;
+            font-variant-east-asian: proportional-width;
+        }}
+
+        /* 脚注在段落开头时不额外缩进 */
         p:first-child > .footnote-sup:first-child,
         p > .footnote-sup:first-child {{
-            display: inline-block;
             margin-left: 0;
         }}
 
@@ -861,6 +1034,8 @@ class MarkdownToPDFService:
     </style>
 </head>
 <body>
+    <div class="page-watermark">{watermark_text}</div>
+    <div class="page-watermark-disclaimer">{disclaimer_text}</div>
     <div class="a4-content">
         {content}
     </div>
@@ -1002,7 +1177,8 @@ class MarkdownToPDFService:
     async def convert_to_pdf(
         self,
         markdown_content: str,
-        title: str = "Document"
+        title: str = "Document",
+        agent_info: Optional[str] = None,
     ) -> bytes:
         """
         将 Markdown 内容转换为 PDF
@@ -1011,7 +1187,7 @@ class MarkdownToPDFService:
         html_content = self.markdown_to_html(markdown_content)
 
         # 2. 生成完整 HTML（带样式和 MathJax）
-        full_html = self.generate_full_html(html_content, title)
+        full_html = self.generate_full_html(html_content, title, agent_info)
 
         # 3. 内联图片
         full_html = await self.inline_images(full_html)
