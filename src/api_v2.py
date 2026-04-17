@@ -167,7 +167,7 @@ async def web_fetch(request: WebFetchRequest) -> V2Response:
     ```json
     {
         "query": "Angiopep-2 LRP1",          // 搜索关键词
-        "platforms": ["google_patents", "lens"],  // 可选，搜索平台列表
+        "platforms": ["google_patents"],     // 可选，搜索平台列表
         "limit": 10,                         // 可选，返回结果数量，默认 10
         "enable_rerank": false,              // 可选，启用 LLM 重排序，默认 false
         "enable_summary": false              // 可选，启用中文摘要生成，默认 false
