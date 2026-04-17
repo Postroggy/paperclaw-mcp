@@ -181,7 +181,7 @@ async def search_patents(
     limit: int = 10,
     enable_rerank: bool = True,
     enable_summary: bool = True,
-) -> list[dict]:
+) -> list[Patent]:
     """
     专利搜索主入口
 
@@ -216,12 +216,9 @@ async def search_patents(
     if enable_rerank and settings.rerank_model:
         patents = await _rerank_patents(client, query, patents, settings)
 
-    # 4. 截取最终数量
-    # patents = patents[:limit]
-
-    # 5. 批量生成中文摘要（可选）
+    # 4. 批量生成中文摘要（可选）
     if enable_summary and settings.summary_enabled:
         patents = await _generate_summaries(client, patents, settings)
 
-    # 6. 转换为字典
-    return [p.to_dict() for p in patents]
+    # 6. 返回 Patent 对象列表
+    return patents

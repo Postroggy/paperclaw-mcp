@@ -11,6 +11,7 @@ from src.exceptions import V2APIError
 from src.logger import logger
 from src.model import PatentSearchRequest, WebFetchRequest, WebSearchRequest
 from src.patent_search import search_patents
+from src.patent_search.converters import convert_patents_to_v2
 from src.util import web_fetch_util, web_search_util
 
 router = APIRouter(prefix="/api/v2")
@@ -241,11 +242,17 @@ async def patent_search(request: PatentSearchRequest) -> V2Response:
         request.enable_summary,
     )
 
-    results = await search_patents(
+    # 1. 调用搜索获取 Patent 对象列表
+    patents = await search_patents(
         query=request.query,
         platforms=request.platforms,
         limit=request.limit,
         enable_rerank=request.enable_rerank,
         enable_summary=request.enable_summary,
     )
+
+    # 2. 转换为 v2 API 格式（9 个字段，蛇形命名平台名）
+    results = convert_patents_to_v2(patents)
+
+    # 3. 返回标准响应格式
     return SuccessResponse(data=results)

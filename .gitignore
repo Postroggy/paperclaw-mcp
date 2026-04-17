@@ -16,3 +16,5 @@ Logs/
 
 # Claude local settings
 .claude/settings.local.json
+
+.coverage
