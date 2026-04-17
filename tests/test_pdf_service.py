@@ -1,5 +1,8 @@
 """测试 MarkdownToPDFService。"""
 
+import re
+import pytest
+
 from src.pdf_service.service import MarkdownToPDFService
 
 
@@ -127,3 +130,115 @@ class TestMarkdownToPDFService:
         assert "已充分讨论" in html
         # 若未插入空行，管道行会落在 <li> 内，不会在 <thead>/<tbody> 中渲染为表头/单元格
         assert "<th>" in html or "<td>" in html
+
+    def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
+        """行内 TeX 公式应在服务端转换为 MathML，避免 PDF 中原样输出。"""
+        pytest.importorskip("latex2mathml")
+        service = MarkdownToPDFService()
+        markdown = r"分子结构：$\mathrm{PBEAGA}_{18}\mathrm{-CPT}_2$"
+
+        html = service.markdown_to_html(markdown)
+
+        assert '<span class="math-inline">' in html
+        assert "<math" in html
+        assert "PBEAGA" in html
+        assert "CPT" in html
+
+    def test_tex_formula_in_code_block_is_not_converted(self) -> None:
+        """代码块中的 TeX 字面量应保持原样。"""
+        pytest.importorskip("latex2mathml")
+        service = MarkdownToPDFService()
+        markdown = r"```text\n$\mathrm{PBEAGA}_{18}\mathrm{-CPT}_2$\n```"
+
+        html = service.markdown_to_html(markdown)
+
+        assert "<pre><code>" in html
+        assert r"$\mathrm{PBEAGA}_{18}\mathrm{-CPT}_2$" in html
+        assert '<span class="math-inline">' not in html
+
+    def test_mathml_spacing_css_is_present(self) -> None:
+        """完整 HTML 应包含 MathML 字母数字紧凑排版样式。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html(
+            '<p><span class="math-inline"><math><mn>18</mn><mi>CPT</mi></math></span></p>'
+        )
+
+        assert '.math-inline math' in full_html
+        assert 'font-family: "STIX Two Math", "Cambria Math", "Noto Sans", "Times New Roman", serif;' in full_html
+        assert 'font-variant-east-asian: proportional-width;' in full_html
+        assert 'letter-spacing: 0em;' in full_html
+        assert 'word-spacing: 0em;' in full_html
+
+    def test_inline_citation_keeps_with_previous_text(self) -> None:
+        """行内引用应通过 WORD JOINER 与前文绑定，避免换到下一行行首。"""
+        service = MarkdownToPDFService()
+        html = service.markdown_to_html("Alpha123[12] tail")
+
+        assert "Alpha123\u2060<sup class=\"footnote-sup\">[12]</sup>" in html
+
+    def test_footnote_css_uses_compact_spacing_and_no_wrap(self) -> None:
+        """脚注样式应紧凑且不在脚注内部断行。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>x<sup class=\"footnote-sup\">[1]</sup></p>")
+
+        assert ".footnote-sup {" in full_html
+        assert "display: inline;" in full_html
+        assert "white-space: nowrap;" in full_html
+        assert "margin: 0 0 0 0.02em;" in full_html
+        assert "padding: 0;" in full_html
+
+    def test_page_top_watermark_is_present(self) -> None:
+        """完整 HTML 应包含每页顶部水印。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>正文</p>")
+
+        assert '.page-watermark {' in full_html
+        assert "position: fixed;" in full_html
+        assert "top: -0.3in;" in full_html
+        assert "left: 0.1in;" in full_html
+        assert "font-size: 13px;" in full_html
+        assert "color: rgba(70, 70, 70, 0.48);" in full_html
+        assert 'font-variant-east-asian: proportional-width;' in full_html
+        assert "letter-spacing: 0;" in full_html
+        assert "word-spacing: 0;" in full_html
+        assert re.search(
+            r'<div class="page-watermark">\d{2}-\d{2}-\d{2}-谷硅动力硅基实验室-研究报告</div>',
+            full_html,
+        )
+
+    def test_page_bottom_right_disclaimer_watermark_is_present(self) -> None:
+        """完整 HTML 应包含右下角免责声明水印。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>正文</p>")
+
+        assert '.page-watermark-disclaimer {' in full_html
+        assert "position: fixed;" in full_html
+        assert "right: 0.1in;" in full_html
+        assert "bottom: -0.2in;" in full_html
+        assert "text-align: right;" in full_html
+        assert "font-size: 12px;" in full_html
+        assert "white-space: nowrap;" in full_html
+        assert "本报告由AI自动生成，有可能产生错误，请仔细甄别" in full_html
+        assert '<div class="page-watermark-disclaimer">本报告由AI自动生成，有可能产生错误，请仔细甄别</div>' in full_html
+
+    def test_page_top_watermark_includes_agent_info(self) -> None:
+        """传入 agent_info 时，水印应包含对应研究主体信息。"""
+        service = MarkdownToPDFService()
+        full_html = service.generate_full_html("<p>正文</p>", agent_info="AlphaAgent")
+
+        assert re.search(
+            r'<div class="page-watermark">\d{2}-\d{2}-\d{2}-谷硅动力硅基实验室-AlphaAgent研究报告</div>',
+            full_html,
+        )
+
+    def test_generate_full_html_includes_optional_agent_info_meta(self) -> None:
+        """传入 agent_info 时，应作为安全转义后的 meta 信息写入 HTML。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            "<p>正文</p>",
+            title="Document",
+            agent_info='agent "alpha" <beta>',
+        )
+
+        assert '<meta name="agent-info" content="agent &quot;alpha&quot; &lt;beta&gt;">' in full_html
