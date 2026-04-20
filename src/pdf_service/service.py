@@ -5,10 +5,12 @@ Markdown to PDF Service
 import base64
 import html
 import mimetypes
+import os
 import re
 import tempfile
 from datetime import date
 from typing import Optional
+from urllib.parse import urljoin
 from pathlib import Path
 
 import mistune
@@ -56,6 +58,7 @@ class MarkdownToPDFService:
     _WORD_JOINER = "\u2060"
 
     def __init__(self):
+        self.image_base_url = (os.getenv("PDF_IMAGE_BASE_URL") or "").strip()
         # 初始化 mistune，配置扩展
         self.markdown = mistune.create_markdown(
             renderer=None,  # 我们将自定义 HTML 生成
@@ -480,6 +483,10 @@ class MarkdownToPDFService:
         # 使用 mistune 转换
         html_content = mistune.html(processed_content)
 
+        # 兜底恢复：某些输入场景下，行内 HTML 会被转义为 &lt;img ...&gt; 文本。
+        # 仅对 data URI 图片标签执行还原，确保 base64 图片可渲染。
+        html_content = self._restore_escaped_data_uri_img_tags(html_content)
+
         # 恢复表情前的空格（从临时标记转换为 HTML 实体）
         html_content = self._restore_emoji_spaces(html_content)
 
@@ -530,6 +537,19 @@ class MarkdownToPDFService:
         )
 
         return html_content
+
+    @staticmethod
+    def _restore_escaped_data_uri_img_tags(html_content: str) -> str:
+        """将被转义的 data URI <img> 标签恢复为真实标签。"""
+        escaped_img_re = re.compile(r'&lt;img\b.*?&gt;', re.IGNORECASE)
+
+        def _restore(match: re.Match[str]) -> str:
+            candidate = html.unescape(match.group(0))
+            if re.match(r'^<img\b[^>]*\bsrc=["\']data:image/[^"\']+["\'][^>]*>$', candidate, re.IGNORECASE):
+                return candidate
+            return match.group(0)
+
+        return escaped_img_re.sub(_restore, html_content)
 
     def _render_rich_text_code_block_html(self, match: re.Match) -> str:
         """将残留的富文本代码块 HTML 还原成正文 HTML。"""
@@ -1156,27 +1176,27 @@ class MarkdownToPDFService:
                 return match.group(0)
 
             try:
-                if src.startswith(('http://', 'https://')):
+                resolved_src = self._resolve_image_src(src)
+                if resolved_src.startswith(('http://', 'https://')):
                     # 下载远程图片（需要 aiohttp）
                     if not AIOHTTP_AVAILABLE:
                         # aiohttp 未安装，跳过远程图片下载
                         return match.group(0)
                     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
-                        async with session.get(src) as resp:
+                        async with session.get(resolved_src) as resp:
                             if resp.status == 200:
                                 data = await resp.read()
                                 mime_type = resp.headers.get('Content-Type', '')
                                 if not mime_type:
                                     # 使用 mimetypes 推断
-                                    ext = Path(src).suffix
-                                    mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
+                                    mime_type = mimetypes.guess_type(resolved_src)[0] or 'image/jpeg'
                                 b64 = base64.b64encode(data).decode('utf-8')
                                 return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
                 else:
                     # 本地图片
-                    img_path = Path(src)
+                    img_path = Path(resolved_src)
                     if base_dir and not img_path.is_absolute():
-                        img_path = Path(base_dir) / src
+                        img_path = Path(base_dir) / resolved_src
 
                     if img_path.exists():
                         data = img_path.read_bytes()
@@ -1197,6 +1217,19 @@ class MarkdownToPDFService:
             html_content = html_content[:match.start()] + replacement + html_content[match.end():]
 
         return html_content
+
+    def _resolve_image_src(self, src: str) -> str:
+        """
+        解析图片来源：
+        - data:/http(s): 原样返回
+        - 站内根路径（/foo/bar）: 若配置 PDF_IMAGE_BASE_URL，则拼成可下载 URL
+        - 其他路径：按本地路径处理
+        """
+        if src.startswith(('data:', 'http://', 'https://')):
+            return src
+        if src.startswith('/') and self.image_base_url:
+            return urljoin(self.image_base_url.rstrip('/') + '/', src.lstrip('/'))
+        return src
 
     async def convert_to_pdf(
         self,

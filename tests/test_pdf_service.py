@@ -157,6 +157,33 @@ class TestMarkdownToPDFService:
         assert '<img src="data:image/png;base64,' in html
         assert "\n" not in html.split("base64,", 1)[1].split('"', 1)[0]
 
+    def test_escaped_data_uri_img_tag_is_restored(self) -> None:
+        """被转义的 data URI img 标签应在后处理阶段恢复，避免图片按文本显示。"""
+        service = MarkdownToPDFService()
+        escaped = (
+            "&lt;img src=&quot;data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAusB9Y9f0nQAAAAASUVORK5CYII=&quot; "
+            "alt=&quot;&quot; style=&quot;height:1.4em;&quot; /&gt;"
+        )
+        restored = service._restore_escaped_data_uri_img_tags(escaped)
+        assert restored.startswith("<img src=\"data:image/png;base64,")
+        assert "&lt;img" not in restored
+
+    def test_root_relative_image_src_uses_configured_base_url(self, monkeypatch) -> None:
+        """站内根路径图片应可通过 PDF_IMAGE_BASE_URL 解析为可下载 URL。"""
+        monkeypatch.setenv("PDF_IMAGE_BASE_URL", "https://example.com")
+        service = MarkdownToPDFService()
+
+        resolved = service._resolve_image_src("/literature-curation/public/a.jpg")
+        assert resolved == "https://example.com/literature-curation/public/a.jpg"
+
+    def test_root_relative_image_src_without_base_url_keeps_original(self, monkeypatch) -> None:
+        """未配置 PDF_IMAGE_BASE_URL 时，根路径图片保持原样。"""
+        monkeypatch.delenv("PDF_IMAGE_BASE_URL", raising=False)
+        service = MarkdownToPDFService()
+
+        resolved = service._resolve_image_src("/literature-curation/public/a.jpg")
+        assert resolved == "/literature-curation/public/a.jpg"
+
     def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
         """行内 TeX 公式应在服务端转换为 MathML，避免 PDF 中原样输出。"""
         pytest.importorskip("latex2mathml")
