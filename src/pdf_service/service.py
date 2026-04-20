@@ -1187,7 +1187,9 @@ class MarkdownToPDFService:
                     # 优先 aiohttp；若不可用则降级 requests，避免远程图直接丢失
                     if AIOHTTP_AVAILABLE:
                         timeout = aiohttp.ClientTimeout(total=8)
-                        async with aiohttp.ClientSession(timeout=timeout) as session:
+                        # 统一不校验证书，兼容内网 IP 直连或自签名 HTTPS 地址。
+                        connector = aiohttp.TCPConnector(ssl=False)
+                        async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
                             async with session.get(src) as resp:
                                 if resp.status == 200:
                                     data = await resp.read()
@@ -1197,7 +1199,8 @@ class MarkdownToPDFService:
                                     b64 = base64.b64encode(data).decode('utf-8')
                                     return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
                     elif REQUESTS_AVAILABLE:
-                        resp = requests.get(src, timeout=8)  # type: ignore[name-defined]
+                        # 统一不校验证书，兼容内网 IP 直连或自签名 HTTPS 地址。
+                        resp = requests.get(src, timeout=8, verify=False)  # type: ignore[name-defined]
                         if resp.status_code == 200:
                             mime_type = resp.headers.get('Content-Type', '')
                             if not mime_type:

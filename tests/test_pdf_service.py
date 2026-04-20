@@ -4,6 +4,7 @@ import asyncio
 import re
 import pytest
 
+import src.pdf_service.service as pdf_service_module
 from src.pdf_service.service import MarkdownToPDFService
 
 
@@ -190,6 +191,32 @@ class TestMarkdownToPDFService:
         result = asyncio.run(service.inline_images(html_content))
 
         assert 'src="/literature-curation/public/a.jpg"' in result
+
+    def test_inline_images_requests_always_uses_insecure_ssl(self, monkeypatch) -> None:
+        """远程 HTTPS 图片下载应直接使用 verify=False。"""
+        service = MarkdownToPDFService()
+        html_content = '<p><img src="https://example.com/a.png" alt="图片" /></p>'
+
+        monkeypatch.setattr(pdf_service_module, "AIOHTTP_AVAILABLE", False)
+        monkeypatch.setattr(pdf_service_module, "REQUESTS_AVAILABLE", True)
+
+        class _Resp:
+            status_code = 200
+            headers = {"Content-Type": "image/png"}
+            content = b"PNGDATA"
+
+        calls: list[bool] = []
+
+        def fake_get(url: str, timeout: int, verify: bool):  # type: ignore[override]
+            calls.append(verify)
+            return _Resp()
+
+        monkeypatch.setattr(pdf_service_module.requests, "get", fake_get)
+
+        result = asyncio.run(service.inline_images(html_content))
+
+        assert calls == [False]
+        assert 'src="data:image/png;base64,' in result
 
     def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
         """行内 TeX 公式应在服务端转换为 MathML，避免 PDF 中原样输出。"""
