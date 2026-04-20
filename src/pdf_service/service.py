@@ -1184,29 +1184,46 @@ class MarkdownToPDFService:
 
             try:
                 if src.startswith(('http://', 'https://')):
-                    # 优先 aiohttp；若不可用则降级 requests，避免远程图直接丢失
+                    errors: list[str] = []
+
+                    # 优先 aiohttp；失败后继续尝试 requests，避免单一客户端失败导致整图丢失
                     if AIOHTTP_AVAILABLE:
-                        timeout = aiohttp.ClientTimeout(total=8)
+                        try:
+                            timeout = aiohttp.ClientTimeout(total=8)
+                            # 统一不校验证书，兼容内网 IP 直连或自签名 HTTPS 地址。
+                            connector = aiohttp.TCPConnector(ssl=False)
+                            async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+                                async with session.get(src) as resp:
+                                    if resp.status == 200:
+                                        data = await resp.read()
+                                        mime_type = resp.headers.get('Content-Type', '')
+                                        if not mime_type:
+                                            mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
+                                        b64 = base64.b64encode(data).decode('utf-8')
+                                        return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                                    errors.append(f"aiohttp status={resp.status}")
+                        except Exception as e:
+                            errors.append(f"aiohttp {type(e).__name__}: {e!r}")
+
+                    if REQUESTS_AVAILABLE:
                         # 统一不校验证书，兼容内网 IP 直连或自签名 HTTPS 地址。
-                        connector = aiohttp.TCPConnector(ssl=False)
-                        async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
-                            async with session.get(src) as resp:
-                                if resp.status == 200:
-                                    data = await resp.read()
-                                    mime_type = resp.headers.get('Content-Type', '')
-                                    if not mime_type:
-                                        mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
-                                    b64 = base64.b64encode(data).decode('utf-8')
-                                    return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
-                    elif REQUESTS_AVAILABLE:
-                        # 统一不校验证书，兼容内网 IP 直连或自签名 HTTPS 地址。
-                        resp = requests.get(src, timeout=8, verify=False)  # type: ignore[name-defined]
-                        if resp.status_code == 200:
-                            mime_type = resp.headers.get('Content-Type', '')
-                            if not mime_type:
-                                mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
-                            b64 = base64.b64encode(resp.content).decode('utf-8')
-                            return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                        try:
+                            resp = requests.get(src, timeout=8, verify=False)  # type: ignore[name-defined]
+                            if resp.status_code == 200:
+                                mime_type = resp.headers.get('Content-Type', '')
+                                if not mime_type:
+                                    mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
+                                b64 = base64.b64encode(resp.content).decode('utf-8')
+                                return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                            errors.append(f"requests status={resp.status_code}")
+                        except Exception as e:
+                            errors.append(f"requests {type(e).__name__}: {e!r}")
+
+                    if errors:
+                        print(f"图片处理失败 {src}: {' | '.join(errors)}")
+                    else:
+                        print(f"图片处理失败 {src}: no http client available")
+                    return match.group(0)
                 else:
                     # 本地图片
                     img_path = Path(src)
@@ -1219,7 +1236,7 @@ class MarkdownToPDFService:
                         b64 = base64.b64encode(data).decode('utf-8')
                         return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
             except Exception as e:
-                print(f"图片处理失败 {src}: {e}")
+                print(f"图片处理失败 {src}: {type(e).__name__}: {e!r}")
 
             return match.group(0)
 

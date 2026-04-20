@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from types import SimpleNamespace
 import pytest
 
 import src.pdf_service.service as pdf_service_module
@@ -216,6 +217,53 @@ class TestMarkdownToPDFService:
         result = asyncio.run(service.inline_images(html_content))
 
         assert calls == [False]
+        assert 'src="data:image/png;base64,' in result
+
+    def test_inline_images_falls_back_to_requests_when_aiohttp_fails(self, monkeypatch) -> None:
+        """aiohttp 失败时应回退到 requests，避免远程图片直接丢失。"""
+        service = MarkdownToPDFService()
+        html_content = '<p><img src="https://example.com/a.png" alt="图片" /></p>'
+
+        monkeypatch.setattr(pdf_service_module, "AIOHTTP_AVAILABLE", True)
+        monkeypatch.setattr(pdf_service_module, "REQUESTS_AVAILABLE", True)
+
+        class _DummySession:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            def get(self, _src: str):
+                raise RuntimeError("aiohttp boom")
+
+        fake_aiohttp = SimpleNamespace(
+            ClientTimeout=lambda total: SimpleNamespace(total=total),
+            TCPConnector=lambda ssl=False: SimpleNamespace(ssl=ssl),
+            ClientSession=_DummySession,
+        )
+        monkeypatch.setattr(pdf_service_module, "aiohttp", fake_aiohttp, raising=False)
+
+        class _Resp:
+            status_code = 200
+            headers = {"Content-Type": "image/png"}
+            content = b"PNGDATA-REQUESTS"
+
+        calls: list[bool] = []
+
+        def fake_get(url: str, timeout: int, verify: bool):  # type: ignore[override]
+            calls.append(verify)
+            return _Resp()
+
+        monkeypatch.setattr(pdf_service_module.requests, "get", fake_get)
+
+        result = asyncio.run(service.inline_images(html_content))
+
+        assert calls == [False]
+        assert "PNGDATA-REQUESTS" not in result  # result stores base64, not raw bytes
         assert 'src="data:image/png;base64,' in result
 
     def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
