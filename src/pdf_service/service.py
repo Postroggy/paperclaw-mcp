@@ -99,6 +99,10 @@ class MarkdownToPDFService:
         # 这类内容导出 PDF 时应按正文渲染，而不是以代码原文输出。
         content = self._unwrap_rich_text_code_blocks(content)
 
+        # 0f. 规范化 data URI 图片，移除 base64 负载中的空白符（含换行/空格）。
+        #     否则在 markdown->html 或 weasyprint 阶段可能导致 src 失效，图片无法显示。
+        content = self._normalize_data_uri_images(content)
+
         # 1. 处理脚注上标 [^^数字] -> [数字] 或 <sup>[数字]</sup>
         content = self._replace_footnote_superscript(content)
 
@@ -348,6 +352,23 @@ class MarkdownToPDFService:
             text = new_text
 
         return text
+
+    @staticmethod
+    def _normalize_data_uri_images(text: str) -> str:
+        """
+        规范化 data URI 图片，清理 base64 负载中的空白符。
+
+        常见问题：上游将 data URI 按固定列宽换行，或 JSON 字面量 \\n 还原后混入真实换行，
+        最终导致 <img src="data:..."> 在渲染器中解析失败。
+        """
+        pattern = re.compile(
+            r'(data:image/[a-zA-Z0-9.+-]+;base64,)([A-Za-z0-9+/=\s]+)',
+            re.IGNORECASE,
+        )
+        return pattern.sub(
+            lambda m: f"{m.group(1)}{re.sub(r'\\s+', '', m.group(2))}",
+            text,
+        )
 
     def _detach_block_tables_from_list_items(self, content: str) -> str:
         """
@@ -1120,6 +1141,9 @@ class MarkdownToPDFService:
         内联图片（转换为 base64）
         支持 HTTP/HTTPS URL 和本地路径
         """
+        # 先清理 data URI 负载中的空白，避免 base64 图片在 PDF 中丢失
+        html_content = self._normalize_data_uri_images(html_content)
+
         re_img = re.compile(r'(<img\s[^>]*src\s*=\s*["\']?)([^"\'\s>]+)(["\'\s>])')
 
         async def replace_image(match):

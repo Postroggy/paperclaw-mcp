@@ -131,6 +131,32 @@ class TestMarkdownToPDFService:
         # 若未插入空行，管道行会落在 <li> 内，不会在 <thead>/<tbody> 中渲染为表头/单元格
         assert "<th>" in html or "<td>" in html
 
+    def test_base64_data_uri_image_is_preserved_in_html(self) -> None:
+        """Markdown 中的 base64 data URI 图片应保留为可渲染的 img src。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            "![tiny](data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
+            "/w8AAusB9Y9f0nQAAAAASUVORK5CYII=)"
+        )
+
+        html = service.markdown_to_html(markdown)
+        assert '<img src="data:image/png;base64,' in html
+        assert "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8" in html
+
+    def test_base64_data_uri_with_newlines_is_normalized(self) -> None:
+        """data URI 若含换行，预处理后应去除空白，避免图片在 PDF 中失效。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            "![tiny](data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8\n"
+            "/w8AAusB9Y9f0nQAAAAASUVORK5CYII=)"
+        )
+
+        html = service.markdown_to_html(markdown)
+        assert '<img src="data:image/png;base64,' in html
+        assert "\n" not in html.split("base64,", 1)[1].split('"', 1)[0]
+
     def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
         """行内 TeX 公式应在服务端转换为 MathML，避免 PDF 中原样输出。"""
         pytest.importorskip("latex2mathml")
