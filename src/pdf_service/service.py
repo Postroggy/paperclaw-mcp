@@ -5,12 +5,10 @@ Markdown to PDF Service
 import base64
 import html
 import mimetypes
-import os
 import re
 import tempfile
 from datetime import date
 from typing import Optional
-from urllib.parse import urljoin
 from pathlib import Path
 
 import mistune
@@ -29,6 +27,13 @@ try:
     AIOHTTP_AVAILABLE = True
 except ImportError:
     AIOHTTP_AVAILABLE = False
+
+# requests 是可选的，作为 aiohttp 不可用时的远程图片下载兜底
+try:
+    import requests  # type: ignore
+    REQUESTS_AVAILABLE = True
+except ImportError:
+    REQUESTS_AVAILABLE = False
 
 # emoji 是可选的，用于将 :smile: 这种短代码转换为真实表情符号
 try:
@@ -58,7 +63,6 @@ class MarkdownToPDFService:
     _WORD_JOINER = "\u2060"
 
     def __init__(self):
-        self.image_base_url = (os.getenv("PDF_IMAGE_BASE_URL") or "").strip()
         # 初始化 mistune，配置扩展
         self.markdown = mistune.create_markdown(
             renderer=None,  # 我们将自定义 HTML 生成
@@ -1159,7 +1163,10 @@ class MarkdownToPDFService:
     async def inline_images(self, html_content: str, base_dir: Optional[str] = None) -> str:
         """
         内联图片（转换为 base64）
-        支持 HTTP/HTTPS URL 和本地路径
+        - data: URI：原样保留，仅清理负载中的空白避免 WeasyPrint 解码失败
+        - HTTP/HTTPS：下载后内联
+        - 其他路径：按本地文件读取
+        不再对站内相对路径做任何前缀补全，由调用方在 Markdown 中直接给出可用地址
         """
         # 先清理 data URI 负载中的空白，避免 base64 图片在 PDF 中丢失
         html_content = self._normalize_data_uri_images(html_content)
@@ -1171,37 +1178,40 @@ class MarkdownToPDFService:
             src = match.group(2)
             suffix = match.group(3)
 
-            # 已内联的跳过
+            # 已是 data URI 的图片直接保留，不再处理
             if src.startswith('data:'):
                 return match.group(0)
 
             try:
-                resolved_src = self._resolve_image_src(src)
-                if resolved_src.startswith(('http://', 'https://')):
-                    # 下载远程图片（需要 aiohttp）
-                    if not AIOHTTP_AVAILABLE:
-                        # aiohttp 未安装，跳过远程图片下载
-                        return match.group(0)
-                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
-                        async with session.get(resolved_src) as resp:
-                            if resp.status == 200:
-                                data = await resp.read()
-                                mime_type = resp.headers.get('Content-Type', '')
-                                if not mime_type:
-                                    # 使用 mimetypes 推断
-                                    mime_type = mimetypes.guess_type(resolved_src)[0] or 'image/jpeg'
-                                b64 = base64.b64encode(data).decode('utf-8')
-                                return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                if src.startswith(('http://', 'https://')):
+                    # 优先 aiohttp；若不可用则降级 requests，避免远程图直接丢失
+                    if AIOHTTP_AVAILABLE:
+                        timeout = aiohttp.ClientTimeout(total=8)
+                        async with aiohttp.ClientSession(timeout=timeout) as session:
+                            async with session.get(src) as resp:
+                                if resp.status == 200:
+                                    data = await resp.read()
+                                    mime_type = resp.headers.get('Content-Type', '')
+                                    if not mime_type:
+                                        mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
+                                    b64 = base64.b64encode(data).decode('utf-8')
+                                    return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                    elif REQUESTS_AVAILABLE:
+                        resp = requests.get(src, timeout=8)  # type: ignore[name-defined]
+                        if resp.status_code == 200:
+                            mime_type = resp.headers.get('Content-Type', '')
+                            if not mime_type:
+                                mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
+                            b64 = base64.b64encode(resp.content).decode('utf-8')
+                            return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
                 else:
                     # 本地图片
-                    img_path = Path(resolved_src)
+                    img_path = Path(src)
                     if base_dir and not img_path.is_absolute():
-                        img_path = Path(base_dir) / resolved_src
+                        img_path = Path(base_dir) / src
 
                     if img_path.exists():
                         data = img_path.read_bytes()
-                        # 使用 mimetypes 推断
-                        ext = img_path.suffix
                         mime_type = mimetypes.guess_type(str(img_path))[0] or 'image/jpeg'
                         b64 = base64.b64encode(data).decode('utf-8')
                         return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
@@ -1217,19 +1227,6 @@ class MarkdownToPDFService:
             html_content = html_content[:match.start()] + replacement + html_content[match.end():]
 
         return html_content
-
-    def _resolve_image_src(self, src: str) -> str:
-        """
-        解析图片来源：
-        - data:/http(s): 原样返回
-        - 站内根路径（/foo/bar）: 若配置 PDF_IMAGE_BASE_URL，则拼成可下载 URL
-        - 其他路径：按本地路径处理
-        """
-        if src.startswith(('data:', 'http://', 'https://')):
-            return src
-        if src.startswith('/') and self.image_base_url:
-            return urljoin(self.image_base_url.rstrip('/') + '/', src.lstrip('/'))
-        return src
 
     async def convert_to_pdf(
         self,

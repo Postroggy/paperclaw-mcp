@@ -1,5 +1,6 @@
 """测试 MarkdownToPDFService。"""
 
+import asyncio
 import re
 import pytest
 
@@ -168,21 +169,27 @@ class TestMarkdownToPDFService:
         assert restored.startswith("<img src=\"data:image/png;base64,")
         assert "&lt;img" not in restored
 
-    def test_root_relative_image_src_uses_configured_base_url(self, monkeypatch) -> None:
-        """站内根路径图片应可通过 PDF_IMAGE_BASE_URL 解析为可下载 URL。"""
-        monkeypatch.setenv("PDF_IMAGE_BASE_URL", "https://example.com")
+    def test_inline_images_preserves_data_uri_without_base_url(self) -> None:
+        """data: 图片不应被 inline_images 修改，确保 base64 原样保留。"""
         service = MarkdownToPDFService()
+        html_content = (
+            '<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
+            'CAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAusB9Y9f0nQAAAAASUVORK5CYII=" alt="x" /></p>'
+        )
 
-        resolved = service._resolve_image_src("/literature-curation/public/a.jpg")
-        assert resolved == "https://example.com/literature-curation/public/a.jpg"
+        result = asyncio.run(service.inline_images(html_content))
 
-    def test_root_relative_image_src_without_base_url_keeps_original(self, monkeypatch) -> None:
-        """未配置 PDF_IMAGE_BASE_URL 时，根路径图片保持原样。"""
-        monkeypatch.delenv("PDF_IMAGE_BASE_URL", raising=False)
+        assert 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB' in result
+        assert result.count('<img') == 1
+
+    def test_inline_images_keeps_relative_path_untouched(self) -> None:
+        """不再对站内根路径做任何前缀补全，应原样保留 src。"""
         service = MarkdownToPDFService()
+        html_content = '<p><img src="/literature-curation/public/a.jpg" alt="图片" /></p>'
 
-        resolved = service._resolve_image_src("/literature-curation/public/a.jpg")
-        assert resolved == "/literature-curation/public/a.jpg"
+        result = asyncio.run(service.inline_images(html_content))
+
+        assert 'src="/literature-curation/public/a.jpg"' in result
 
     def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
         """行内 TeX 公式应在服务端转换为 MathML，避免 PDF 中原样输出。"""
