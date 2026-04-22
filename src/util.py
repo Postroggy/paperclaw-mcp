@@ -765,7 +765,7 @@ async def web_search_util(
                     "scrapeOptions": {
                         "onlyMainContent": only_main_content,
                         "excludeTags": ["img", "a"],
-                        "formats": ["markdown", "summary"],
+                        "formats": ["markdown"],
                         "parsers": ["pdf"],
                     },
                 }
@@ -819,31 +819,15 @@ async def web_search_util(
                 # 统一处理结果格式
                 result_data = []
                 for item in combined_data:
-                    # 检查是否包含完整内容（有 markdown 或 summary 字段）
-                    has_markdown = "markdown" in item and item["markdown"]
-                    has_summary = "summary" in item and item["summary"]
-
-                    if has_markdown or has_summary:
-                        # Document 类型：包含完整内容
-                        result_data.append(
-                            WebSearchResultItem(
-                                url=item.get("url", ""),
-                                title=item.get("title", ""),
-                                markdown=item.get("markdown", ""),
-                                summary=item.get("summary", ""),
-                            ).model_dump()
-                        )
-                    else:
-                        # SearchResultWeb/News 类型：只有描述
-                        result_data.append(
-                            WebSearchResultItem(
-                                url=item.get("url", ""),
-                                title=item.get("title", ""),
-                                markdown="",
-                                summary=item.get("description", "")
-                                or item.get("snippet", ""),
-                            ).model_dump()
-                        )
+                    result_data.append(
+                        WebSearchResultItem(
+                            url=item.get("url", ""),
+                            title=item.get("title", ""),
+                            markdown=item.get("markdown", ""),
+                            summary=item.get("summary", "")
+                            or item.get("description", ""),
+                        ).model_dump()
+                    )
 
                 return SuccessResponse(data=result_data)
 
