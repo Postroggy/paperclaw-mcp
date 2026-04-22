@@ -28,6 +28,13 @@ try:
 except ImportError:
     AIOHTTP_AVAILABLE = False
 
+# requests 是可选的，作为 aiohttp 不可用时的远程图片下载兜底
+try:
+    import requests  # type: ignore
+    REQUESTS_AVAILABLE = True
+except ImportError:
+    REQUESTS_AVAILABLE = False
+
 # emoji 是可选的，用于将 :smile: 这种短代码转换为真实表情符号
 try:
     import emoji  # type: ignore
@@ -98,6 +105,10 @@ class MarkdownToPDFService:
         # 0e. 某些上游会把富文本 Markdown 包进 fenced code block；
         # 这类内容导出 PDF 时应按正文渲染，而不是以代码原文输出。
         content = self._unwrap_rich_text_code_blocks(content)
+
+        # 0f. 规范化 data URI 图片，移除 base64 负载中的空白符（含换行/空格）。
+        #     否则在 markdown->html 或 weasyprint 阶段可能导致 src 失效，图片无法显示。
+        content = self._normalize_data_uri_images(content)
 
         # 1. 处理脚注上标 [^^数字] -> [数字] 或 <sup>[数字]</sup>
         content = self._replace_footnote_superscript(content)
@@ -349,6 +360,23 @@ class MarkdownToPDFService:
 
         return text
 
+    @staticmethod
+    def _normalize_data_uri_images(text: str) -> str:
+        """
+        规范化 data URI 图片，清理 base64 负载中的空白符。
+
+        常见问题：上游将 data URI 按固定列宽换行，或 JSON 字面量 \\n 还原后混入真实换行，
+        最终导致 <img src="data:..."> 在渲染器中解析失败。
+        """
+        pattern = re.compile(
+            r'(data:image/[a-zA-Z0-9.+-]+;base64,)([A-Za-z0-9+/=\s]+)',
+            re.IGNORECASE,
+        )
+        return pattern.sub(
+            lambda m: f"{m.group(1)}{re.sub(r'\\s+', '', m.group(2))}",
+            text,
+        )
+
     def _detach_block_tables_from_list_items(self, content: str) -> str:
         """
         在「列表项行」与紧跟的「表格首行」之间插入空行（若原本没有）。
@@ -459,6 +487,10 @@ class MarkdownToPDFService:
         # 使用 mistune 转换
         html_content = mistune.html(processed_content)
 
+        # 兜底恢复：某些输入场景下，行内 HTML 会被转义为 &lt;img ...&gt; 文本。
+        # 仅对 data URI 图片标签执行还原，确保 base64 图片可渲染。
+        html_content = self._restore_escaped_data_uri_img_tags(html_content)
+
         # 恢复表情前的空格（从临时标记转换为 HTML 实体）
         html_content = self._restore_emoji_spaces(html_content)
 
@@ -509,6 +541,19 @@ class MarkdownToPDFService:
         )
 
         return html_content
+
+    @staticmethod
+    def _restore_escaped_data_uri_img_tags(html_content: str) -> str:
+        """将被转义的 data URI <img> 标签恢复为真实标签。"""
+        escaped_img_re = re.compile(r'&lt;img\b.*?&gt;', re.IGNORECASE)
+
+        def _restore(match: re.Match[str]) -> str:
+            candidate = html.unescape(match.group(0))
+            if re.match(r'^<img\b[^>]*\bsrc=["\']data:image/[^"\']+["\'][^>]*>$', candidate, re.IGNORECASE):
+                return candidate
+            return match.group(0)
+
+        return escaped_img_re.sub(_restore, html_content)
 
     def _render_rich_text_code_block_html(self, match: re.Match) -> str:
         """将残留的富文本代码块 HTML 还原成正文 HTML。"""
@@ -647,7 +692,7 @@ class MarkdownToPDFService:
         参考 Go 代码中的 GenerateFullHTMLWithMathJax
         """
         watermark_agent_suffix = f"{agent_info}研究报告" if agent_info else "研究报告"
-        watermark_text = f"{date.today():%y-%m-%d}-谷硅动力硅基实验室-{watermark_agent_suffix}"
+        watermark_text = f"{date.today():%Y-%m-%d}-谷硅动力硅基实验室-{watermark_agent_suffix}"
         disclaimer_text = "本报告由AI自动生成，有可能产生错误，请仔细甄别"
         safe_agent_info = html.escape(agent_info, quote=True) if agent_info else ""
         agent_meta = (
@@ -1118,8 +1163,14 @@ class MarkdownToPDFService:
     async def inline_images(self, html_content: str, base_dir: Optional[str] = None) -> str:
         """
         内联图片（转换为 base64）
-        支持 HTTP/HTTPS URL 和本地路径
+        - data: URI：原样保留，仅清理负载中的空白避免 WeasyPrint 解码失败
+        - HTTP/HTTPS：下载后内联
+        - 其他路径：按本地文件读取
+        不再对站内相对路径做任何前缀补全，由调用方在 Markdown 中直接给出可用地址
         """
+        # 先清理 data URI 负载中的空白，避免 base64 图片在 PDF 中丢失
+        html_content = self._normalize_data_uri_images(html_content)
+
         re_img = re.compile(r'(<img\s[^>]*src\s*=\s*["\']?)([^"\'\s>]+)(["\'\s>])')
 
         async def replace_image(match):
@@ -1127,27 +1178,52 @@ class MarkdownToPDFService:
             src = match.group(2)
             suffix = match.group(3)
 
-            # 已内联的跳过
+            # 已是 data URI 的图片直接保留，不再处理
             if src.startswith('data:'):
                 return match.group(0)
 
             try:
                 if src.startswith(('http://', 'https://')):
-                    # 下载远程图片（需要 aiohttp）
-                    if not AIOHTTP_AVAILABLE:
-                        # aiohttp 未安装，跳过远程图片下载
-                        return match.group(0)
-                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
-                        async with session.get(src) as resp:
-                            if resp.status == 200:
-                                data = await resp.read()
+                    errors: list[str] = []
+
+                    # 优先 aiohttp；失败后继续尝试 requests，避免单一客户端失败导致整图丢失
+                    if AIOHTTP_AVAILABLE:
+                        try:
+                            timeout = aiohttp.ClientTimeout(total=8)
+                            # 统一不校验证书，兼容内网 IP 直连或自签名 HTTPS 地址。
+                            connector = aiohttp.TCPConnector(ssl=False)
+                            async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+                                async with session.get(src) as resp:
+                                    if resp.status == 200:
+                                        data = await resp.read()
+                                        mime_type = resp.headers.get('Content-Type', '')
+                                        if not mime_type:
+                                            mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
+                                        b64 = base64.b64encode(data).decode('utf-8')
+                                        return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                                    errors.append(f"aiohttp status={resp.status}")
+                        except Exception as e:
+                            errors.append(f"aiohttp {type(e).__name__}: {e!r}")
+
+                    if REQUESTS_AVAILABLE:
+                        # 统一不校验证书，兼容内网 IP 直连或自签名 HTTPS 地址。
+                        try:
+                            resp = requests.get(src, timeout=8, verify=False)  # type: ignore[name-defined]
+                            if resp.status_code == 200:
                                 mime_type = resp.headers.get('Content-Type', '')
                                 if not mime_type:
-                                    # 使用 mimetypes 推断
-                                    ext = Path(src).suffix
                                     mime_type = mimetypes.guess_type(src)[0] or 'image/jpeg'
-                                b64 = base64.b64encode(data).decode('utf-8')
+                                b64 = base64.b64encode(resp.content).decode('utf-8')
                                 return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
+                            errors.append(f"requests status={resp.status_code}")
+                        except Exception as e:
+                            errors.append(f"requests {type(e).__name__}: {e!r}")
+
+                    if errors:
+                        print(f"图片处理失败 {src}: {' | '.join(errors)}")
+                    else:
+                        print(f"图片处理失败 {src}: no http client available")
+                    return match.group(0)
                 else:
                     # 本地图片
                     img_path = Path(src)
@@ -1156,13 +1232,11 @@ class MarkdownToPDFService:
 
                     if img_path.exists():
                         data = img_path.read_bytes()
-                        # 使用 mimetypes 推断
-                        ext = img_path.suffix
                         mime_type = mimetypes.guess_type(str(img_path))[0] or 'image/jpeg'
                         b64 = base64.b64encode(data).decode('utf-8')
                         return f'{prefix}data:{mime_type};base64,{b64}{suffix}'
             except Exception as e:
-                print(f"图片处理失败 {src}: {e}")
+                print(f"图片处理失败 {src}: {type(e).__name__}: {e!r}")
 
             return match.group(0)
 
