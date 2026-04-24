@@ -625,8 +625,6 @@ async def firecrawl_scrape_util(
                     # 如果是 PDF，使用 v2 的 PDFParser
                     if is_pdf:
                         scrape_options["parsers"] = [PDFParser(mode="auto")]
-                    else:
-                        scrape_options["exclude_tags"] = ["img", "a"]
 
                     logger.debug(f"使用 v2 API 爬取: {url}")
                     result = await client.scrape(url=url, **scrape_options)
@@ -764,18 +762,15 @@ async def web_search_util(
                     "limit": limit,
                     "scrapeOptions": {
                         "onlyMainContent": only_main_content,
-                        "excludeTags": ["img", "a"],
-                        "formats": ["markdown"],
                         "parsers": ["pdf"],
+                        "formats": ["markdown"],
+                        "maxAge": 172800000,
                     },
                 }
 
                 # 如果指定了 location，添加到请求体
                 if location:
                     payload["location"] = location
-                # 如果查询包含中文，默认使用中国地区
-                elif contains_chinese(query):
-                    payload["location"] = "China"
 
                 headers = {
                     "Authorization": f"Bearer {api_key}",
@@ -932,7 +927,7 @@ async def web_fetch_util(
     # 解析 formats
     formats_list = [f.strip() for f in formats.split(",") if f.strip()]
     if not formats_list:
-        formats_list = ["markdown", "summary"]
+        formats_list = ["markdown"]
 
     custom_msg = "服务异常"
 
@@ -944,8 +939,8 @@ async def web_fetch_util(
                 payload: dict = {
                     "url": url,
                     "onlyMainContent": only_main_content,
-                    "excludeTags": ["img", "a"],
                     "formats": formats_list,
+                    "maxAge": 172800000,
                 }
 
                 # PDF URL 使用 PDF 解析器
@@ -980,7 +975,7 @@ async def web_fetch_util(
                     url=metadata.get("sourceURL", url),
                     title=metadata.get("title", ""),
                     markdown=data.get("markdown", ""),
-                    summary=data.get("summary", ""),
+                    summary=data.get("summary", "") or data.get("description", ""),
                 )
 
                 logger.info(
