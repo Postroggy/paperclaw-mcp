@@ -1,8 +1,11 @@
 """测试 MarkdownToPDFService。"""
 
+import asyncio
 import re
+from types import SimpleNamespace
 import pytest
 
+import src.pdf_service.service as pdf_service_module
 from src.pdf_service.service import MarkdownToPDFService
 
 
@@ -131,6 +134,138 @@ class TestMarkdownToPDFService:
         # 若未插入空行，管道行会落在 <li> 内，不会在 <thead>/<tbody> 中渲染为表头/单元格
         assert "<th>" in html or "<td>" in html
 
+    def test_base64_data_uri_image_is_preserved_in_html(self) -> None:
+        """Markdown 中的 base64 data URI 图片应保留为可渲染的 img src。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            "![tiny](data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
+            "/w8AAusB9Y9f0nQAAAAASUVORK5CYII=)"
+        )
+
+        html = service.markdown_to_html(markdown)
+        assert '<img src="data:image/png;base64,' in html
+        assert "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8" in html
+
+    def test_base64_data_uri_with_newlines_is_normalized(self) -> None:
+        """data URI 若含换行，预处理后应去除空白，避免图片在 PDF 中失效。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            "![tiny](data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8\n"
+            "/w8AAusB9Y9f0nQAAAAASUVORK5CYII=)"
+        )
+
+        html = service.markdown_to_html(markdown)
+        assert '<img src="data:image/png;base64,' in html
+        assert "\n" not in html.split("base64,", 1)[1].split('"', 1)[0]
+
+    def test_escaped_data_uri_img_tag_is_restored(self) -> None:
+        """被转义的 data URI img 标签应在后处理阶段恢复，避免图片按文本显示。"""
+        service = MarkdownToPDFService()
+        escaped = (
+            "&lt;img src=&quot;data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAusB9Y9f0nQAAAAASUVORK5CYII=&quot; "
+            "alt=&quot;&quot; style=&quot;height:1.4em;&quot; /&gt;"
+        )
+        restored = service._restore_escaped_data_uri_img_tags(escaped)
+        assert restored.startswith("<img src=\"data:image/png;base64,")
+        assert "&lt;img" not in restored
+
+    def test_inline_images_preserves_data_uri_without_base_url(self) -> None:
+        """data: 图片不应被 inline_images 修改，确保 base64 原样保留。"""
+        service = MarkdownToPDFService()
+        html_content = (
+            '<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
+            'CAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAusB9Y9f0nQAAAAASUVORK5CYII=" alt="x" /></p>'
+        )
+
+        result = asyncio.run(service.inline_images(html_content))
+
+        assert 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB' in result
+        assert result.count('<img') == 1
+
+    def test_inline_images_keeps_relative_path_untouched(self) -> None:
+        """不再对站内根路径做任何前缀补全，应原样保留 src。"""
+        service = MarkdownToPDFService()
+        html_content = '<p><img src="/literature-curation/public/a.jpg" alt="图片" /></p>'
+
+        result = asyncio.run(service.inline_images(html_content))
+
+        assert 'src="/literature-curation/public/a.jpg"' in result
+
+    def test_inline_images_requests_always_uses_insecure_ssl(self, monkeypatch) -> None:
+        """远程 HTTPS 图片下载应直接使用 verify=False。"""
+        service = MarkdownToPDFService()
+        html_content = '<p><img src="https://example.com/a.png" alt="图片" /></p>'
+
+        monkeypatch.setattr(pdf_service_module, "AIOHTTP_AVAILABLE", False)
+        monkeypatch.setattr(pdf_service_module, "REQUESTS_AVAILABLE", True)
+
+        class _Resp:
+            status_code = 200
+            headers = {"Content-Type": "image/png"}
+            content = b"PNGDATA"
+
+        calls: list[bool] = []
+
+        def fake_get(url: str, timeout: int, verify: bool):  # type: ignore[override]
+            calls.append(verify)
+            return _Resp()
+
+        monkeypatch.setattr(pdf_service_module.requests, "get", fake_get)
+
+        result = asyncio.run(service.inline_images(html_content))
+
+        assert calls == [False]
+        assert 'src="data:image/png;base64,' in result
+
+    def test_inline_images_falls_back_to_requests_when_aiohttp_fails(self, monkeypatch) -> None:
+        """aiohttp 失败时应回退到 requests，避免远程图片直接丢失。"""
+        service = MarkdownToPDFService()
+        html_content = '<p><img src="https://example.com/a.png" alt="图片" /></p>'
+
+        monkeypatch.setattr(pdf_service_module, "AIOHTTP_AVAILABLE", True)
+        monkeypatch.setattr(pdf_service_module, "REQUESTS_AVAILABLE", True)
+
+        class _DummySession:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            def get(self, _src: str):
+                raise RuntimeError("aiohttp boom")
+
+        fake_aiohttp = SimpleNamespace(
+            ClientTimeout=lambda total: SimpleNamespace(total=total),
+            TCPConnector=lambda ssl=False: SimpleNamespace(ssl=ssl),
+            ClientSession=_DummySession,
+        )
+        monkeypatch.setattr(pdf_service_module, "aiohttp", fake_aiohttp, raising=False)
+
+        class _Resp:
+            status_code = 200
+            headers = {"Content-Type": "image/png"}
+            content = b"PNGDATA-REQUESTS"
+
+        calls: list[bool] = []
+
+        def fake_get(url: str, timeout: int, verify: bool):  # type: ignore[override]
+            calls.append(verify)
+            return _Resp()
+
+        monkeypatch.setattr(pdf_service_module.requests, "get", fake_get)
+
+        result = asyncio.run(service.inline_images(html_content))
+
+        assert calls == [False]
+        assert "PNGDATA-REQUESTS" not in result  # result stores base64, not raw bytes
+        assert 'src="data:image/png;base64,' in result
+
     def test_inline_tex_formula_is_converted_to_mathml(self) -> None:
         """行内 TeX 公式应在服务端转换为 MathML，避免 PDF 中原样输出。"""
         pytest.importorskip("latex2mathml")
@@ -202,7 +337,7 @@ class TestMarkdownToPDFService:
         assert "letter-spacing: 0;" in full_html
         assert "word-spacing: 0;" in full_html
         assert re.search(
-            r'<div class="page-watermark">\d{2}-\d{2}-\d{2}-谷硅动力硅基实验室-研究报告</div>',
+            r'<div class="page-watermark">\d{4}-\d{2}-\d{2}-谷硅动力硅基实验室-研究报告</div>',
             full_html,
         )
 
@@ -227,7 +362,7 @@ class TestMarkdownToPDFService:
         full_html = service.generate_full_html("<p>正文</p>", agent_info="AlphaAgent")
 
         assert re.search(
-            r'<div class="page-watermark">\d{2}-\d{2}-\d{2}-谷硅动力硅基实验室-AlphaAgent研究报告</div>',
+            r'<div class="page-watermark">\d{4}-\d{2}-\d{2}-谷硅动力硅基实验室-AlphaAgent研究报告</div>',
             full_html,
         )
 
