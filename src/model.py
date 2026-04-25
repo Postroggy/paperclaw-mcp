@@ -146,8 +146,8 @@ class PatentSearchRequest(BaseModel):
 
     query: str = Field(..., description="搜索关键词")
     platforms: List[str] = Field(
-        default=["google_patents", "lens"],
-        description="搜索平台列表；为空时使用默认平台（google_patents、lens）",
+        default=["google_patents"],
+        description="搜索平台列表；为空时使用默认平台（google_patents）",
     )
     limit: int = Field(
         default=10,
