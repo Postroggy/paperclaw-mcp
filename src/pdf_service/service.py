@@ -830,6 +830,22 @@ class MarkdownToPDFService:
             width: 100%;
         }}
 
+        /* 长连续文本（URL/英文串/数字串）在 WeasyPrint 中可能不自动断行，
+           这里为正文容器和常见块级文本启用更积极的换行策略，避免右侧被截断。 */
+        .a4-content,
+        .a4-content p,
+        .a4-content li,
+        .a4-content blockquote,
+        .a4-content h1,
+        .a4-content h2,
+        .a4-content h3,
+        .a4-content h4,
+        .a4-content h5,
+        .a4-content h6 {{
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+        }}
+
         .footnote-sup {{
             font-size: 0.7em;
             vertical-align: super;
@@ -965,13 +981,15 @@ class MarkdownToPDFService:
             white-space: normal;
             text-indent: 0;
             word-break: normal;
-            overflow-wrap: break-word;
+            overflow-wrap: anywhere;
         }}
 
         /* 列表项内的段落也需要正常空白折叠 */
         .a4-content li > p {{
             white-space: normal;
             text-indent: 0;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
         }}
 
         /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形，
@@ -1061,6 +1079,8 @@ class MarkdownToPDFService:
             padding: 2px 4px;
             border-radius: 3px;
             font-family: Consolas, monospace;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }}
 
         pre code {{

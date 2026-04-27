@@ -75,6 +75,19 @@ class TestMarkdownToPDFService:
         assert 'white-space: nowrap;' in full_html
         assert 'letter-spacing: 0;' in full_html
 
+    def test_long_text_wrapping_css_is_present(self) -> None:
+        """完整 HTML 应允许长连续文本断行，避免 PDF 右侧截断。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            "<p>https://example.com/" + "a" * 120 + "</p>"
+        )
+
+        assert ".a4-content p" in full_html
+        assert "overflow-wrap: anywhere;" in full_html
+        assert "word-wrap: break-word;" in full_html
+        assert "word-break: break-word;" in full_html
+
     def test_print_table_css_allows_cross_page_rendering(self) -> None:
         """打印样式应允许表格跨页，并在新页重复表头。"""
         service = MarkdownToPDFService()
