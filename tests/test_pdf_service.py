@@ -88,6 +88,21 @@ class TestMarkdownToPDFService:
         assert "word-wrap: break-word;" in full_html
         assert "word-break: break-word;" in full_html
 
+    def test_json_like_long_text_uses_forced_breaking_css(self) -> None:
+        """JSON 这类无空格长串应使用 break-all，避免 WeasyPrint 截断。"""
+        service = MarkdownToPDFService()
+        json_text = (
+            '{"homologyType":"other_paralog","queryPercentageIdentity":53.9788,'
+            '"speciesId":"9606","speciesName":"Human","targetGeneId":"ENSG00000105204",'
+            '"targetGeneSymbol":"DYRK1B","targetPercentageIdentity":64.7059,'
+            '"isHighConfidence":"NULL"}}}}'
+        )
+
+        full_html = service.generate_full_html(f"<p>{json_text}</p>")
+
+        assert ".a4-content > p" in full_html
+        assert "word-break: break-all;" in full_html
+
     def test_print_table_css_allows_cross_page_rendering(self) -> None:
         """打印样式应允许表格跨页，并在新页重复表头。"""
         service = MarkdownToPDFService()

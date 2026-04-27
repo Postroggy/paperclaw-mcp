@@ -844,6 +844,7 @@ class MarkdownToPDFService:
         .a4-content h6 {{
             overflow-wrap: anywhere;
             word-wrap: break-word;
+            word-break: break-all;
         }}
 
         .footnote-sup {{
@@ -980,8 +981,9 @@ class MarkdownToPDFService:
         .a4-content > p {{
             white-space: normal;
             text-indent: 0;
-            word-break: normal;
             overflow-wrap: anywhere;
+            word-wrap: break-word;
+            word-break: break-all;
         }}
 
         /* 列表项内的段落也需要正常空白折叠 */
@@ -990,6 +992,7 @@ class MarkdownToPDFService:
             text-indent: 0;
             overflow-wrap: anywhere;
             word-wrap: break-word;
+            word-break: break-all;
         }}
 
         /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形，
