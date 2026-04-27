@@ -75,6 +75,63 @@ class TestMarkdownToPDFService:
         assert 'white-space: nowrap;' in full_html
         assert 'letter-spacing: 0;' in full_html
 
+    def test_long_text_wrapping_css_is_present(self) -> None:
+        """完整 HTML 应允许长连续文本断行，避免 PDF 右侧截断。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            "<p>https://example.com/" + "a" * 120 + "</p>"
+        )
+
+        assert ".a4-content p" in full_html
+        assert "overflow-wrap: anywhere;" in full_html
+        assert "word-wrap: break-word;" in full_html
+        assert "word-break: break-word;" in full_html
+
+    def test_json_like_long_text_uses_forced_breaking_css(self) -> None:
+        """JSON 这类无空格长串应使用 break-all，避免 WeasyPrint 截断。"""
+        service = MarkdownToPDFService()
+        json_text = (
+            '{"homologyType":"other_paralog","queryPercentageIdentity":53.9788,'
+            '"speciesId":"9606","speciesName":"Human","targetGeneId":"ENSG00000105204",'
+            '"targetGeneSymbol":"DYRK1B","targetPercentageIdentity":64.7059,'
+            '"isHighConfidence":"NULL"}}}}'
+        )
+
+        full_html = service.generate_full_html(f"<p>{json_text}</p>")
+
+        assert ".a4-content > p" in full_html
+        assert "word-break: break-all;" in full_html
+
+    def test_json_like_long_text_gets_zero_width_breakpoints(self) -> None:
+        """JSON 无空格长串应插入零宽断点，给 WeasyPrint 明确换行位置。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            '{"homologyType":"other_paralog","queryPercentageIdentity":17.7437,'
+            '"speciesId":"9606","speciesName":"Human","targetGeneId":"ENSG00000140538",'
+            '"targetGeneSymbol":"NTRK3","targetPercentageIdentity":19.3087,'
+            '"isHighConfidence":"NULL"}}}}'
+        )
+
+        html = service.markdown_to_html(markdown)
+
+        assert "\u200b" in html
+        assert "targetPercentageIdentity" in html.replace("\u200b", "")
+
+    def test_zero_width_breakpoints_do_not_modify_img_src(self) -> None:
+        """长文本断点不应插入 img src，避免破坏图片地址和 data URI。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            '<img src="data:image/png;base64,'
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAusB9Y9f0nQAAAAASUVORK5CYII="'
+            ' alt="" />'
+        )
+
+        html = service.markdown_to_html(markdown)
+
+        assert "\u200b" not in html
+        assert 'src="data:image/png;base64,' in html
+
     def test_print_table_css_allows_cross_page_rendering(self) -> None:
         """打印样式应允许表格跨页，并在新页重复表头。"""
         service = MarkdownToPDFService()

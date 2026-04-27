@@ -61,6 +61,7 @@ class MarkdownToPDFService:
     _DISPLAY_MATH_RE = re.compile(r'(?<!\\)\$\$(.+?)(?<!\\)\$\$', re.DOTALL)
     _INLINE_MATH_RE = re.compile(r'(?<!\\)\$(?!\$)(.+?)(?<!\\)\$(?!\$)', re.DOTALL)
     _WORD_JOINER = "\u2060"
+    _ZERO_WIDTH_BREAK = "\u200b"
 
     def __init__(self):
         # 初始化 mistune，配置扩展
@@ -504,6 +505,9 @@ class MarkdownToPDFService:
         # 避免在 CJK 段落字体和自动断行下出现异常拉伸。
         html_content = self._wrap_compact_tokens(html_content)
 
+        # 为 JSON/URL 等无空格长串插入不可见断点，避免 WeasyPrint 即使设置 break-all 仍截断。
+        html_content = self._insert_long_text_breakpoints(html_content)
+
         return html_content
 
     def _post_process_html(self, html_content: str) -> str:
@@ -605,6 +609,78 @@ class MarkdownToPDFService:
             )
 
         return ''.join(result)
+
+    def _insert_long_text_breakpoints(self, html_content: str) -> str:
+        """为 HTML 文本节点中的长连续文本插入零宽断点，避免 PDF 右侧截断。"""
+        parts = re.split(r'(<[^>]+>)', html_content)
+        result: list[str] = []
+        open_tags: list[str] = []
+        skip_tags = {"code", "pre", "script", "style", "math"}
+
+        for part in parts:
+            if not part:
+                continue
+
+            if part.startswith('<') and part.endswith('>'):
+                tag_match = re.match(r'<\s*(/)?\s*([a-zA-Z0-9\-]+)', part)
+                if tag_match:
+                    is_closing = bool(tag_match.group(1))
+                    tag_name = tag_match.group(2).lower()
+                    is_self_closing = part.rstrip().endswith('/>')
+
+                    if is_closing:
+                        for idx in range(len(open_tags) - 1, -1, -1):
+                            if open_tags[idx] == tag_name:
+                                open_tags.pop(idx)
+                                break
+                    elif not is_self_closing:
+                        open_tags.append(tag_name)
+
+                result.append(part)
+                continue
+
+            if any(tag in skip_tags for tag in open_tags):
+                result.append(part)
+                continue
+
+            result.append(self._insert_breakpoints_in_text(part))
+
+        return ''.join(result)
+
+    def _insert_breakpoints_in_text(self, text: str) -> str:
+        """只处理文本节点中的长非空白片段，避免破坏 HTML 标签。"""
+        return re.sub(
+            r'\S{24,}',
+            lambda m: self._break_long_text_run(m.group(0)),
+            text,
+        )
+
+    def _break_long_text_run(self, text: str) -> str:
+        """
+        在长文本片段中插入零宽断点。
+
+        HTML 文本节点中双引号常被转义为 &quot;，因此这里先按实体切分，避免把断点插进实体内部。
+        """
+        if self._ZERO_WIDTH_BREAK in text:
+            return text
+
+        tokens = re.findall(r'&[A-Za-z0-9#]+;|.', text, flags=re.DOTALL)
+        if len(tokens) < 24:
+            return text
+
+        result: list[str] = []
+        chars_since_break = 0
+        preferred_break_after = {",", ":", ";", "/", "\\", "_", "-", ".", "}", "{", "]", "[", ")"}
+
+        for token in tokens:
+            result.append(token)
+            chars_since_break += 1
+
+            if token in preferred_break_after or chars_since_break >= 12:
+                result.append(self._ZERO_WIDTH_BREAK)
+                chars_since_break = 0
+
+        return ''.join(result).rstrip(self._ZERO_WIDTH_BREAK)
 
     def _render_tex_math_to_mathml(self, html_content: str) -> str:
         """将 HTML 文本节点中的 TeX 公式（$...$/$$...$$）转换为 MathML。"""
@@ -830,6 +906,23 @@ class MarkdownToPDFService:
             width: 100%;
         }}
 
+        /* 长连续文本（URL/英文串/数字串）在 WeasyPrint 中可能不自动断行，
+           这里为正文容器和常见块级文本启用更积极的换行策略，避免右侧被截断。 */
+        .a4-content,
+        .a4-content p,
+        .a4-content li,
+        .a4-content blockquote,
+        .a4-content h1,
+        .a4-content h2,
+        .a4-content h3,
+        .a4-content h4,
+        .a4-content h5,
+        .a4-content h6 {{
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            word-break: break-all;
+        }}
+
         .footnote-sup {{
             font-size: 0.7em;
             vertical-align: super;
@@ -964,14 +1057,18 @@ class MarkdownToPDFService:
         .a4-content > p {{
             white-space: normal;
             text-indent: 0;
-            word-break: normal;
-            overflow-wrap: break-word;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            word-break: break-all;
         }}
 
         /* 列表项内的段落也需要正常空白折叠 */
         .a4-content li > p {{
             white-space: normal;
             text-indent: 0;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            word-break: break-all;
         }}
 
         /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形，
@@ -1061,6 +1158,8 @@ class MarkdownToPDFService:
             padding: 2px 4px;
             border-radius: 3px;
             font-family: Consolas, monospace;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }}
 
         pre code {{
