@@ -103,6 +103,35 @@ class TestMarkdownToPDFService:
         assert ".a4-content > p" in full_html
         assert "word-break: break-all;" in full_html
 
+    def test_json_like_long_text_gets_zero_width_breakpoints(self) -> None:
+        """JSON 无空格长串应插入零宽断点，给 WeasyPrint 明确换行位置。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            '{"homologyType":"other_paralog","queryPercentageIdentity":17.7437,'
+            '"speciesId":"9606","speciesName":"Human","targetGeneId":"ENSG00000140538",'
+            '"targetGeneSymbol":"NTRK3","targetPercentageIdentity":19.3087,'
+            '"isHighConfidence":"NULL"}}}}'
+        )
+
+        html = service.markdown_to_html(markdown)
+
+        assert "\u200b" in html
+        assert "targetPercentageIdentity" in html.replace("\u200b", "")
+
+    def test_zero_width_breakpoints_do_not_modify_img_src(self) -> None:
+        """长文本断点不应插入 img src，避免破坏图片地址和 data URI。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            '<img src="data:image/png;base64,'
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAusB9Y9f0nQAAAAASUVORK5CYII="'
+            ' alt="" />'
+        )
+
+        html = service.markdown_to_html(markdown)
+
+        assert "\u200b" not in html
+        assert 'src="data:image/png;base64,' in html
+
     def test_print_table_css_allows_cross_page_rendering(self) -> None:
         """打印样式应允许表格跨页，并在新页重复表头。"""
         service = MarkdownToPDFService()
