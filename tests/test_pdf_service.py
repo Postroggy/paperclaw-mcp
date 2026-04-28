@@ -86,7 +86,19 @@ class TestMarkdownToPDFService:
         assert ".a4-content p" in full_html
         assert "overflow-wrap: anywhere;" in full_html
         assert "word-wrap: break-word;" in full_html
-        assert "word-break: break-word;" in full_html
+        assert "word-break: break-all;" in full_html
+
+    def test_code_wrapping_css_uses_break_all(self) -> None:
+        """代码文本也应允许按任意字符断行，避免 PDF 右侧截断。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            "<pre><code>" + "A" * 120 + "</code></pre>"
+        )
+
+        assert "pre {" in full_html
+        assert "code {" in full_html
+        assert "word-break: break-all;" in full_html
 
     def test_json_like_long_text_uses_forced_breaking_css(self) -> None:
         """JSON 这类无空格长串应使用 break-all，避免 WeasyPrint 截断。"""

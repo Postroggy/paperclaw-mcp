@@ -1135,6 +1135,7 @@ class MarkdownToPDFService:
         pre {{
             white-space: pre-wrap;
             word-wrap: break-word;
+            word-break: break-all;
             overflow-x: auto;
             background: #f4f4f4;
             padding: 8px;
@@ -1159,7 +1160,7 @@ class MarkdownToPDFService:
             border-radius: 3px;
             font-family: Consolas, monospace;
             overflow-wrap: anywhere;
-            word-break: break-word;
+            word-break: break-all;
         }}
 
         pre code {{
