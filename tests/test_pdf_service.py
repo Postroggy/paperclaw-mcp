@@ -86,6 +86,7 @@ class TestMarkdownToPDFService:
 
         assert ".a4-content p" in full_html
         assert ".a4-content a" in full_html
+        assert ".url-token" in full_html
         assert "overflow-wrap: anywhere;" in full_html
         assert "word-wrap: break-word;" in full_html
         assert "word-break: break-all;" in full_html
@@ -167,8 +168,30 @@ class TestMarkdownToPDFService:
 
         assert url in restored_text
         assert "\u200b" in html
+        assert '<span class="url-token">https:' in html
         assert '<span class="compact-token">S1550-4131</span>' not in html
         assert '<span class="compact-token">2c6c1dd2dc8f' not in html
+
+    def test_url_token_css_uses_compact_spacing_without_nowrap(self) -> None:
+        """URL 专用样式应紧凑显示数字，同时不能禁止换行。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            '<p><span class="url-token">https://example.com/S1550-4131</span></p>'
+        )
+
+        assert ".url-token," in full_html
+        assert 'font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;' in full_html
+        assert "letter-spacing: 0em;" in full_html
+        assert "word-spacing: 0em;" in full_html
+        assert "font-variant-numeric: proportional-nums;" in full_html
+        url_rule = re.search(
+            r'\.url-token,\s*\.a4-content a \{(?P<body>.*?)\n\s*\}',
+            full_html,
+            flags=re.DOTALL,
+        )
+        assert url_rule is not None
+        assert "white-space: nowrap;" not in url_rule.group("body")
 
     def test_print_table_css_allows_cross_page_rendering(self) -> None:
         """打印样式应允许表格跨页，并在新页重复表头。"""
