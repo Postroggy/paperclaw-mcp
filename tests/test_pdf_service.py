@@ -496,15 +496,36 @@ class TestMarkdownToPDFService:
 
         assert '<meta name="agent-info" content="agent &quot;alpha&quot; &lt;beta&gt;">' in full_html
 
-    def test_long_token_skips_compact_nowrap_and_keeps_breakpoints(self) -> None:
-        """超长数字混合 token 不应套 compact nowrap，避免 PDF 右侧截断。"""
+    def test_long_token_uses_breakable_compact_style_and_keeps_breakpoints(self) -> None:
+        """超长数字混合 token 应使用可断行的紧凑样式，避免截断与字符间距变大。"""
         service = MarkdownToPDFService()
         token_value = "A1" + ("B" * 220)
         markdown = f"apikey_token: {token_value}"
 
         html = service.markdown_to_html(markdown)
         restored_text = html_module.unescape(re.sub(r"<[^>]+>", "", html).replace("\u200b", ""))
+        normalized_html = html.replace("\u200b", "")
 
         assert token_value in restored_text
-        assert f'<span class="compact-token">{token_value}</span>' not in html
+        assert f'<span class="compact-token">{token_value}</span>' not in normalized_html
+        assert f'<span class="compact-token-breakable">{token_value}</span>' in normalized_html
         assert "\u200b" in html
+
+    def test_compact_token_breakable_css_is_present_without_nowrap(self) -> None:
+        """可断行紧凑 token 样式应存在，且不应包含 nowrap。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            '<p><span class="compact-token-breakable">A1BBBBBBBBBBBBBBBBBBBBBBBBBBBB</span></p>'
+        )
+
+        rule = re.search(
+            r'\.compact-token-breakable\s*\{\s*white-space:\s*normal;(?P<body>.*?)\n\s*\}',
+            full_html,
+            flags=re.DOTALL,
+        )
+        assert rule is not None
+        body = rule.group("body")
+        assert "overflow-wrap: anywhere;" in body
+        assert "word-break: break-all;" in body
+        assert "white-space: nowrap;" not in body

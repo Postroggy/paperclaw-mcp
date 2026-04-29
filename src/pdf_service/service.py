@@ -612,9 +612,9 @@ class MarkdownToPDFService:
         def wrap_token(match: re.Match[str]) -> str:
             token = match.group(1)
             # 超长 token 不能使用 nowrap，否则会造成右侧截断；
-            # 让它走后续零宽断点与 break-all 断行策略。
+            # 使用可断行的紧凑样式，兼顾可读性与分页稳定性。
             if len(token) > self._COMPACT_TOKEN_NOWRAP_MAX_LEN:
-                return token
+                return f'<span class="compact-token-breakable">{token}</span>'
             return f'<span class="compact-token">{token}</span>'
 
         pieces = self._URL_TEXT_RE.split(text)
@@ -1095,15 +1095,27 @@ class MarkdownToPDFService:
 
         /* 为 p53 / SOD1 / 2024 这类 token 强制使用紧凑拉丁字形，
            避免 CJK 字体将数字渲染为全角宽度 */
-        .compact-token {{
+        .compact-token,
+        .compact-token-breakable {{
             font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;
-            white-space: nowrap;
             letter-spacing: 0em;
             word-spacing: 0em;
             font-kerning: normal;
+            font-variant-numeric: proportional-nums;
             font-variant-ligatures: normal;
             font-variant-east-asian: proportional-width;
             -webkit-text-size-adjust: 100%;
+        }}
+
+        .compact-token {{
+            white-space: nowrap;
+        }}
+
+        .compact-token-breakable {{
+            white-space: normal;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            word-break: break-all;
         }}
 
         .url-token,
