@@ -63,6 +63,7 @@ class MarkdownToPDFService:
     _INLINE_MATH_RE = re.compile(r'(?<!\\)\$(?!\$)(.+?)(?<!\\)\$(?!\$)', re.DOTALL)
     _WORD_JOINER = "\u2060"
     _ZERO_WIDTH_BREAK = "\u200b"
+    _COMPACT_TOKEN_NOWRAP_MAX_LEN = 24
 
     def __init__(self):
         # 初始化 mistune，配置扩展
@@ -608,6 +609,14 @@ class MarkdownToPDFService:
 
     def _wrap_compact_tokens_in_text(self, text: str) -> str:
         """包裹普通文本中的紧凑 token，并为 URL 使用可断行的紧凑拉丁样式。"""
+        def wrap_token(match: re.Match[str]) -> str:
+            token = match.group(1)
+            # 超长 token 不能使用 nowrap，否则会造成右侧截断；
+            # 让它走后续零宽断点与 break-all 断行策略。
+            if len(token) > self._COMPACT_TOKEN_NOWRAP_MAX_LEN:
+                return token
+            return f'<span class="compact-token">{token}</span>'
+
         pieces = self._URL_TEXT_RE.split(text)
         urls = self._URL_TEXT_RE.findall(text)
         result: list[str] = []
@@ -615,10 +624,7 @@ class MarkdownToPDFService:
         for index, piece in enumerate(pieces):
             if piece:
                 result.append(
-                    self._COMPACT_TOKEN_RE.sub(
-                        r'<span class="compact-token">\1</span>',
-                        piece,
-                    )
+                    self._COMPACT_TOKEN_RE.sub(wrap_token, piece)
                 )
             if index < len(urls):
                 result.append(f'<span class="url-token">{urls[index]}</span>')

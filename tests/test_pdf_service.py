@@ -495,3 +495,16 @@ class TestMarkdownToPDFService:
         )
 
         assert '<meta name="agent-info" content="agent &quot;alpha&quot; &lt;beta&gt;">' in full_html
+
+    def test_long_token_skips_compact_nowrap_and_keeps_breakpoints(self) -> None:
+        """超长数字混合 token 不应套 compact nowrap，避免 PDF 右侧截断。"""
+        service = MarkdownToPDFService()
+        token_value = "A1" + ("B" * 220)
+        markdown = f"apikey_token: {token_value}"
+
+        html = service.markdown_to_html(markdown)
+        restored_text = html_module.unescape(re.sub(r"<[^>]+>", "", html).replace("\u200b", ""))
+
+        assert token_value in restored_text
+        assert f'<span class="compact-token">{token_value}</span>' not in html
+        assert "\u200b" in html
