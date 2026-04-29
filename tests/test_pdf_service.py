@@ -1,6 +1,7 @@
 """测试 MarkdownToPDFService。"""
 
 import asyncio
+import html as html_module
 import re
 from types import SimpleNamespace
 import pytest
@@ -84,9 +85,23 @@ class TestMarkdownToPDFService:
         )
 
         assert ".a4-content p" in full_html
+        assert ".a4-content a" in full_html
+        assert ".url-token" in full_html
         assert "overflow-wrap: anywhere;" in full_html
         assert "word-wrap: break-word;" in full_html
-        assert "word-break: break-word;" in full_html
+        assert "word-break: break-all;" in full_html
+
+    def test_code_wrapping_css_uses_break_all(self) -> None:
+        """代码文本也应允许按任意字符断行，避免 PDF 右侧截断。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            "<pre><code>" + "A" * 120 + "</code></pre>"
+        )
+
+        assert "pre {" in full_html
+        assert "code {" in full_html
+        assert "word-break: break-all;" in full_html
 
     def test_json_like_long_text_uses_forced_breaking_css(self) -> None:
         """JSON 这类无空格长串应使用 break-all，避免 WeasyPrint 截断。"""
@@ -131,6 +146,52 @@ class TestMarkdownToPDFService:
 
         assert "\u200b" not in html
         assert 'src="data:image/png;base64,' in html
+
+    def test_long_bare_url_gets_breakpoints_without_nowrap_spans(self) -> None:
+        """裸长链接应可断行，且不被 compact-token 的 nowrap 样式重新锁住。"""
+        service = MarkdownToPDFService()
+        url = (
+            "https://www.cell.com/cell-metabolism/fulltext/S1550-4131(20)30420-4"
+            "?elqTrackId=2c6c1dd2dc8f4f4dbefdb306657937bd"
+            "&elq=b5f3d74aebf040eb9520a8d56fa21319"
+            "&elqaid=29390&elqat=1&elqCampaignId=10609"
+        )
+        markdown = (
+            "[^^5] A cell-autonomous signature of dysregulated protein phosphorylation "
+            "underlies muscle insulin resistance in type 2 diabetes\n"
+            f"{url}"
+        )
+
+        html = service.markdown_to_html(markdown)
+        plain_text = re.sub(r'<[^>]+>', '', html)
+        restored_text = html_module.unescape(plain_text.replace("\u200b", ""))
+
+        assert url in restored_text
+        assert "\u200b" in html
+        assert '<span class="url-token">https:' in html
+        assert '<span class="compact-token">S1550-4131</span>' not in html
+        assert '<span class="compact-token">2c6c1dd2dc8f' not in html
+
+    def test_url_token_css_uses_compact_spacing_without_nowrap(self) -> None:
+        """URL 专用样式应紧凑显示数字，同时不能禁止换行。"""
+        service = MarkdownToPDFService()
+
+        full_html = service.generate_full_html(
+            '<p><span class="url-token">https://example.com/S1550-4131</span></p>'
+        )
+
+        assert ".url-token," in full_html
+        assert 'font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;' in full_html
+        assert "letter-spacing: 0em;" in full_html
+        assert "word-spacing: 0em;" in full_html
+        assert "font-variant-numeric: proportional-nums;" in full_html
+        url_rule = re.search(
+            r'\.url-token,\s*\.a4-content a \{(?P<body>.*?)\n\s*\}',
+            full_html,
+            flags=re.DOTALL,
+        )
+        assert url_rule is not None
+        assert "white-space: nowrap;" not in url_rule.group("body")
 
     def test_print_table_css_allows_cross_page_rendering(self) -> None:
         """打印样式应允许表格跨页，并在新页重复表头。"""

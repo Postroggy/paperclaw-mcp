@@ -50,8 +50,9 @@ class MarkdownToPDFService:
     _COMPACT_TOKEN_RE = re.compile(
         r'(?<![A-Za-z0-9_&])([A-Za-z]*\d[A-Za-z0-9]*(?:[._:/+,\-~][A-Za-z0-9]+)*%?)(?![A-Za-z0-9_;])'
     )
+    _URL_TEXT_RE = re.compile(r'https?://[^\s<]+')
     _COMPACT_TOKEN_SKIP_TAGS = {
-        "code", "pre", "script", "style",
+        "a", "code", "pre", "script", "style",
         # MathML 标签内不得再做 token 包裹，否则会破坏公式结构
         "math", "mrow", "mi", "mn", "mo", "mtext", "msub", "msup", "msubsup",
         "mfrac", "munderover", "munder", "mover", "msqrt", "mroot",
@@ -601,12 +602,26 @@ class MarkdownToPDFService:
                 result.append(part)
                 continue
 
-            result.append(
-                self._COMPACT_TOKEN_RE.sub(
-                    r'<span class="compact-token">\1</span>',
-                    part,
+            result.append(self._wrap_compact_tokens_in_text(part))
+
+        return ''.join(result)
+
+    def _wrap_compact_tokens_in_text(self, text: str) -> str:
+        """包裹普通文本中的紧凑 token，并为 URL 使用可断行的紧凑拉丁样式。"""
+        pieces = self._URL_TEXT_RE.split(text)
+        urls = self._URL_TEXT_RE.findall(text)
+        result: list[str] = []
+
+        for index, piece in enumerate(pieces):
+            if piece:
+                result.append(
+                    self._COMPACT_TOKEN_RE.sub(
+                        r'<span class="compact-token">\1</span>',
+                        piece,
+                    )
                 )
-            )
+            if index < len(urls):
+                result.append(f'<span class="url-token">{urls[index]}</span>')
 
         return ''.join(result)
 
@@ -911,6 +926,7 @@ class MarkdownToPDFService:
         .a4-content,
         .a4-content p,
         .a4-content li,
+        .a4-content a,
         .a4-content blockquote,
         .a4-content h1,
         .a4-content h2,
@@ -1084,6 +1100,21 @@ class MarkdownToPDFService:
             -webkit-text-size-adjust: 100%;
         }}
 
+        .url-token,
+        .a4-content a {{
+            font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;
+            letter-spacing: 0em;
+            word-spacing: 0em;
+            font-kerning: normal;
+            font-variant-ligatures: normal;
+            font-variant-numeric: proportional-nums;
+            font-variant-east-asian: proportional-width;
+            overflow-wrap: anywhere;
+            word-wrap: break-word;
+            word-break: break-all;
+            -webkit-text-size-adjust: 100%;
+        }}
+
         .math-inline {{
             display: inline-block;
             vertical-align: middle;
@@ -1135,6 +1166,7 @@ class MarkdownToPDFService:
         pre {{
             white-space: pre-wrap;
             word-wrap: break-word;
+            word-break: break-all;
             overflow-x: auto;
             background: #f4f4f4;
             padding: 8px;
@@ -1159,7 +1191,7 @@ class MarkdownToPDFService:
             border-radius: 3px;
             font-family: Consolas, monospace;
             overflow-wrap: anywhere;
-            word-break: break-word;
+            word-break: break-all;
         }}
 
         pre code {{
