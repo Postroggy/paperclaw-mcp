@@ -529,3 +529,29 @@ class TestMarkdownToPDFService:
         assert "overflow-wrap: anywhere;" in body
         assert "word-break: break-all;" in body
         assert "white-space: nowrap;" not in body
+
+    def test_backticked_footnote_refs_render_as_superscript(self) -> None:
+        """反引号包裹的纯脚注引用串应还原为可渲染上标，而非字面量 HTML。"""
+        service = MarkdownToPDFService()
+        markdown = (
+            '**3. "Biomarkers"（生物标志物）：** 核心问题。'
+            '并深刻认识到它的“不完美”`[^^18][^^24][^^27][^^43]`。'
+        )
+
+        html = service.markdown_to_html(markdown)
+
+        assert re.search(r'<sup class="footnote-sup">.*?18.*?</sup>', html)
+        assert re.search(r'<sup class="footnote-sup">.*?24.*?</sup>', html)
+        assert '&lt;sup class=&quot;footnote-sup&quot;&gt;' not in html
+        assert "<code>" not in html
+
+    def test_legacy_footnotesup_class_is_normalized(self) -> None:
+        """历史脚注类名 footnotesup 应统一为 footnote-sup。"""
+        service = MarkdownToPDFService()
+        markdown = '文本 <sup class="footnotesup">[18]</sup>'
+
+        html = service.markdown_to_html(markdown)
+
+        assert re.search(r'<sup class="footnote-sup">.*?18.*?</sup>', html)
+        assert "footnotesup" not in html
+        assert '<sup class="footnote-sup"><sup class="footnote-sup">' not in html

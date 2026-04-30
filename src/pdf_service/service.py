@@ -115,6 +115,7 @@ class MarkdownToPDFService:
 
         # 1. 处理脚注上标 [^^数字] -> [数字] 或 <sup>[数字]</sup>
         content = self._replace_footnote_superscript(content)
+        content = self._normalize_and_unwrap_footnote_sup_tags(content)
 
         # 1b. GFM 表格按 | 分列；单元格内 **...** 若含未转义的 |，分列会错位导致整张表解析失败。
         #     mistune 的 CELL_SPLIT 会忽略 \|，故在表格行内将加粗片段中的 | 转义为 \|。
@@ -226,6 +227,51 @@ class MarkdownToPDFService:
         nums_str = ''.join([f"[{n}]" for n in nums])
         # 通过 U+2060 (WORD JOINER) 将上标与前一字符绑定，避免换行时上标掉到下一行行首。
         return f'{self._WORD_JOINER}<sup class="footnote-sup">{nums_str}</sup>'
+
+    @staticmethod
+    def _normalize_and_unwrap_footnote_sup_tags(content: str) -> str:
+        """
+        规范脚注 sup 标签并解包仅由脚注组成的反引号代码段。
+
+        目标：
+        - 兼容历史类名 footnotesup -> footnote-sup
+        - 当反引号中只包含脚注 sup 串时，移除反引号，避免在 PDF 中显示为字面量 HTML
+        """
+        normalized = re.sub(
+            r'(<sup\s+class=["\'])footnotesup(["\'])',
+            r'\1footnote-sup\2',
+            content,
+            flags=re.IGNORECASE,
+        )
+
+        wrapped_sup_seq = re.compile(
+            r'`((?:\u2060?\s*<sup\s+class=["\'](?:footnote-sup|footnotesup)["\']>\[\d+\]</sup>\s*)+)`',
+            flags=re.IGNORECASE,
+        )
+
+        def _unwrap(match: re.Match[str]) -> str:
+            inner = match.group(1)
+            return re.sub(
+                r'(<sup\s+class=["\'])footnotesup(["\'])',
+                r'\1footnote-sup\2',
+                inner,
+                flags=re.IGNORECASE,
+            )
+
+        unwrapped = wrapped_sup_seq.sub(_unwrap, normalized)
+
+        # 历史内容可能已是 <sup class="footnote-sup">[n]</sup>，若再次经过引用替换会形成双层嵌套。
+        nested_sup = re.compile(
+            r'<sup\s+class=["\']footnote-sup["\']>\s*\u2060?\s*(<sup\s+class=["\']footnote-sup["\']>.*?</sup>)\s*</sup>',
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        for _ in range(4):
+            flattened = nested_sup.sub(r'\1', unwrapped)
+            if flattened == unwrapped:
+                break
+            unwrapped = flattened
+
+        return unwrapped
 
     def _escape_pipe_in_bold_within_table_lines(self, content: str) -> str:
         """
