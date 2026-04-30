@@ -18,7 +18,7 @@ class Settings:
     """Patent Search 配置"""
 
     # 平台限制
-    per_platform: int = 10
+    per_platform: int = 50
     final_limit: int = 10
     final_limit_max: int = 50
     platform_limits: dict[str, int] = field(default_factory=dict)
@@ -84,7 +84,7 @@ class Settings:
                 except ValueError:
                     pass
 
-        per_platform = env_int("PATENTSEARCH_PER_PLATFORM_LIMIT", 10)
+        per_platform = env_int("PATENTSEARCH_PER_PLATFORM_LIMIT", 50)
         final_limit_max = env_int("PATENTSEARCH_FINAL_LIMIT_MAX", 50)
         final_limit = env_int("PATENTSEARCH_FINAL_LIMIT", 50)
 
