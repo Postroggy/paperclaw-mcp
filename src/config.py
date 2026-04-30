@@ -56,6 +56,7 @@ class Config:
         "PATENTSEARCH_PLATFORM_LIMITS", "google_patents=20"
     )
     PATENTSEARCH_FINAL_LIMIT = int(os.getenv("PATENTSEARCH_FINAL_LIMIT", 10))
+    PATENTSEARCH_FINAL_LIMIT_MAX = int(os.getenv("PATENTSEARCH_FINAL_LIMIT_MAX", 50))
     PATENTSEARCH_SUMMARY_ENABLED = (
         os.getenv("PATENTSEARCH_SUMMARY_ENABLED", "True").lower() == "true"
     )

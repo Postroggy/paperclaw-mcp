@@ -152,8 +152,8 @@ class PatentSearchRequest(BaseModel):
     limit: int = Field(
         default=10,
         ge=1,
-        le=50,
-        description="返回结果数量",
+        le=200,
+        description="返回结果数量（实际最大值受系统配置 PATENTSEARCH_FINAL_LIMIT_MAX 限制，默认 50）",
     )
     enable_rerank: bool = Field(
         default=False,

@@ -168,7 +168,7 @@ async def web_fetch(request: WebFetchRequest) -> V2Response:
     {
         "query": "Angiopep-2 LRP1",          // 搜索关键词
         "platforms": ["google_patents"],     // 可选，搜索平台列表
-        "limit": 10,                         // 可选，返回结果数量，默认 10
+        "limit": 10,                         // 可选，返回结果数量，默认 10，最大 50（受系统配置限制）
         "enable_rerank": false,              // 可选，启用 LLM 重排序，默认 false
         "enable_summary": false              // 可选，启用中文摘要生成，默认 false
     }
@@ -242,7 +242,7 @@ async def patent_search(request: PatentSearchRequest) -> V2Response:
         request.enable_summary,
     )
 
-    # 1. 调用搜索获取 Patent 对象列表
+    # 1. 调用搜索获取 Patent 对象列表（limit 控制每平台上限，合并不限制）
     patents = await search_patents(
         query=request.query,
         platforms=request.platforms,
