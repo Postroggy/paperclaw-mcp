@@ -85,11 +85,10 @@ class Settings:
     storage_dir: Path = Path("storage")
     pdf_dirname: str = "pdfs"
 
-    # Internal "pdf_url" string template
-    internal_pdf_url_template: str = "/rootAgent/api/download_paper?doi={doi}"
-    internal_pdf_url_no_doi_template: str = (
-        "/rootAgent/api/download_paper?title_hash={title_hash}"
-    )
+    # Optional template for resolving a local PDF URL from DOI / title hash.
+    # Leave empty if not using an internal PDF service.
+    internal_pdf_url_template: str = ""
+    internal_pdf_url_no_doi_template: str = ""
 
     @property
     def pdf_dir(self) -> Path:
@@ -233,10 +232,8 @@ class Settings:
             storage_dir=storage_dir,
             internal_pdf_url_template=(
                 os.getenv("PAPERSEARCH_INTERNAL_PDF_URL_TEMPLATE") or ""
-            ).strip()
-            or "/rootAgent/api/download_paper?doi={doi}",
+            ).strip(),
             internal_pdf_url_no_doi_template=(
                 os.getenv("PAPERSEARCH_INTERNAL_PDF_URL_NO_DOI_TEMPLATE") or ""
-            ).strip()
-            or "/rootAgent/api/download_paper?title_hash={title_hash}",
+            ).strip(),
         )

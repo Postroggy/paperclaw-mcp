@@ -11,10 +11,23 @@ wheels/
 
 .vscode/
 
-# Logs and databases
+# Environment variables — never commit real secrets
+.env
+.env.prod
+.env.local
+.env.*.local
+
+# Logs
+logs/
 Logs/
+*.log
+
+# Storage / cache
+storage/
 
 # Claude local settings
 .claude/settings.local.json
 
+# Test coverage
 .coverage
+htmlcov/

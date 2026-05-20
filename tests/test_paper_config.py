@@ -69,8 +69,8 @@ class TestSettings:
         assert settings.doi_enrich_max_concurrency == 2
         assert settings.storage_dir == Path("storage")
         assert settings.pdf_dirname == "pdfs"
-        assert settings.internal_pdf_url_template == "/rootAgent/api/download_paper?doi={doi}"
-        assert settings.internal_pdf_url_no_doi_template == "/rootAgent/api/download_paper?title_hash={title_hash}"
+        assert settings.internal_pdf_url_template == ""
+        assert settings.internal_pdf_url_no_doi_template == ""
 
     def test_settings_custom_values(self) -> None:
         """测试自定义值"""

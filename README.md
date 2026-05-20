@@ -1,240 +1,270 @@
-# MCP Server
+<div align="center">
 
-基于 FastAPI-MCP 构建的 MCP 服务器，提供 SerpAPI 搜索、FireCrawl 爬虫，以及学术搜索（paper_search）工具。
+# 🔍 AI4S Web Search MCP
 
-## 功能特性
+**面向 AI Agent 的多功能搜索服务**
 
-- **SerpAPI 搜索工具**: 使用 SerpAPI 执行网络搜索
-- **FireCrawl 爬虫工具**: 爬取网页内容和映射网站链接
-- **PaperSearch 学术搜索工具**: 聚合 OpenAlex / Semantic Scholar / Google Scholar / arXiv / PubMed / Crossref / InfoXMed，并可选生成中文摘要（`agent_remark`）
-- **MCP 协议支持**: 通过 MCP 协议提供工具给 AI 应用使用
-- **日志管理**: 使用 loguru 进行日志记录和管理
+专为科研场景设计的 MCP 服务器 · 学术文献 · 专利检索 · 网页爬取 · 一键接入 Claude / Cursor / Cline
 
-## 安装依赖
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.13+-3776AB?logo=python&logoColor=white)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-MCP-009688?logo=fastapi)](https://fastapi.tiangolo.com)
+[![MCP Protocol](https://img.shields.io/badge/MCP-Protocol-8A2BE2)](https://modelcontextprotocol.io)
+[![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?logo=uv)](https://docs.astral.sh/uv/)
 
-```bash
-pip install -e .
+</div>
+
+---
+
+## ✨ 功能特性
+
+| 模块 | 功能 | 说明 |
+|------|------|------|
+| 🌐 **网络搜索** | SerpAPI / Serper | 双引擎支持，多 Key 自动轮换 + 请求缓存 |
+| 🕷️ **网页爬取** | FireCrawl | 自建服务优先，云端 API 自动回退 |
+| 📚 **学术搜索** | 7 平台聚合 | OpenAlex · Semantic Scholar · Google Scholar · arXiv · PubMed · Crossref · InfoXMed |
+| 🔬 **专利搜索** | 多平台覆盖 | Google Patents · Lens.org 等 |
+| 🤖 **AI 增强** | LLM 摘要 + 重排序 | 可选 OpenAI 兼容接口，生成结构化 `agent_remark` |
+| 🔌 **MCP 协议** | 开箱即用 | 标准 MCP 端点，直接接入 Claude Desktop / Cursor / Cline |
+
+---
+
+## 🏗️ 架构概览
+
+```
+请求入口 (MCP / REST API)
+        │
+        ├── 🌐 网络搜索    →  SerpAPI / Serper + 缓存层
+        ├── 🕷️ 网页爬取    →  FireCrawl (Self-hosted → Cloud fallback)
+        │
+        ├── 📚 学术搜索
+        │       ├── 并发拉取 (7 平台)
+        │       ├── 去重 + 字段合并
+        │       ├── LLM 重排序 (可选)
+        │       ├── DOI 补全 + OA URL 发现
+        │       └── AI 摘要生成 (可选)
+        │
+        └── 🔬 专利搜索
+                ├── 并发拉取 (多平台)
+                ├── 去重 + 合并
+                ├── LLM 重排序 (可选)
+                └── AI 摘要生成 (可选)
 ```
 
-或者使用 uv:
+---
+
+## 🚀 快速开始
+
+### 1. 安装依赖
+
+推荐使用 [uv](https://docs.astral.sh/uv/)：
 
 ```bash
 uv sync
 ```
 
-## 配置
-
-1. 准备 `.env`（可从 `.env.prod` 复制）：
-   ```bash
-   cp .env.prod .env
-   ```
-
-2. 编辑 `.env` 文件，填入您的 API 密钥（不要提交真实密钥）：
-   ```env
-   # SerpAPI配置
-   SERPAPI_API_KEY=your_serpapi_key_here
-   
-   # FireCrawl配置
-   FIRECRAWL_API_KEY=your_firecrawl_key_here
-
-   # PaperSearch（可选）
-   # 平台与返回数量
-   PAPERSEARCH_PER_PLATFORM_LIMIT=10
-   PAPERSEARCH_FINAL_LIMIT=10
-   PAPERSEARCH_FINAL_LIMIT_MAX=50
-   # 是否生成 agent_remark（开启会明显变慢，且依赖 LLM 配置）
-   PAPERSEARCH_SUMMARY_ENABLED=0
-
-   # 平台 API Keys / 访问身份（部分平台建议提供邮箱/工具名）
-   PAPERSEARCH_SEMANTICSCHOLAR_API_KEY=your_semantic_scholar_key_here
-   PAPERSEARCH_CORE_API_KEY=your_core_key_here
-   PAPERSEARCH_NCBI_API_KEY=your_ncbi_key_here
-   PAPERSEARCH_CONTACT_EMAILS=you@example.com,alt@example.com
-   PAPERSEARCH_UNPAYWALL_EMAIL=you@example.com
-
-   # AI 摘要（OpenAI-compatible）
-   PAPERSEARCH_LLM_BASEURL=https://your-openai-compatible-host/v1
-   PAPERSEARCH_LLM_APIKEY=your_llm_key_here
-   PAPERSEARCH_SUMMARY_MODELNAME=gpt-4o
-
-   # InfoXMed（可选：0=all, 1=PubMed, 2=guidelines, 3=zh_journal）
-   PAPERSEARCH_INFOXMED_CATEGORY=0
-   
-   # 服务器配置
-   HOST=0.0.0.0
-   PORT=8000
-   DEBUG=True
-   
-   # 日志配置
-   LOG_LEVEL=INFO
-   ```
-
-需要获取以下 API 密钥：
-
-1. [SerpAPI Key](https://serpapi.com/)
-2. [FireCrawl Key](https://www.firecrawl.dev/)
-
-## 日志管理
-
-本项目使用 [loguru](https://github.com/Delgan/loguru) 进行日志管理，具有以下特性：
-
-- 控制台实时日志输出
-- 文件日志记录（按大小轮转）
-- 错误日志分离
-- 日志压缩和保留策略
-
-日志文件位置：
-- 通用日志: `logs/app.log`
-- 错误日志: `logs/err.log`
-
-## 运行服务器
+<details>
+<summary>或使用 pip</summary>
 
 ```bash
-python main.py
+pip install -e .
 ```
 
-或者使用 uv:
+</details>
+
+### 2. 配置环境变量
+
+```bash
+cp .env.example .env
+```
+
+编辑 `.env`，至少填入以下密钥：
+
+```env
+# 网络搜索（二选一）
+SERPAPI_API_KEY=your_serpapi_key
+SERPER_API_KEY=your_serper_key
+
+# 网页爬取
+FIRECRAWL_API_KEY=your_firecrawl_key
+
+# 学术搜索 AI 摘要（可选）
+PAPERSEARCH_LLM_BASEURL=https://your-openai-compatible-host/v1
+PAPERSEARCH_LLM_APIKEY=your_llm_key
+```
+
+> 完整配置项见 [环境变量参考](#-环境变量参考)
+
+### 3. 启动服务
 
 ```bash
 uv run main.py
 ```
 
-服务器将在 `http://localhost:8000` 上运行。
+服务将运行在 `http://localhost:8000`，交互式 API 文档见 `http://localhost:8000/docs`。
 
-## 具体使用文档地址`http://localhost:8000/docs`
+### 4. 接入 MCP 客户端
 
-## API 端点
+在 Claude Desktop / Cursor 等客户端中添加以下配置：
 
-- **MCP 端点**: `http://localhost:8000/mcp`
-- **SerpAPI 搜索**: `POST /api/serpapi`
-- **FireCrawl 爬虫**: `POST /api/firecrawl`
-- **PaperSearch 学术搜索**: `POST /api/paper_search`
-
-## 使用方法
-
-### 1. 作为 MCP 工具使用
-
-通过 `http://localhost:8000/mcp` 端点连接到 MCP 服务器，可以使用以下工具：
-
-1. **serpapi_search**: 执行网络搜索
-2. **firecrawl_crawl**: 爬取网页内容
-3. **paper_search**: 学术搜索（多平台聚合）
-
-### 2. 直接调用 API
-
-#### SerpAPI 搜索
-
-```bash
-curl -X POST "http://localhost:8000/api/serpapi" \
-     -H "Content-Type: application/json" \
-     -d '{"q": "人工智能最新进展", "engine": "google"}'
+```json
+{
+  "mcpServers": {
+    "ai4s-web-search": {
+      "url": "http://localhost:8000/mcp"
+    }
+  }
+}
 ```
 
-#### FireCrawl 爬虫
+---
+
+## 🐳 Docker 部署
 
 ```bash
-curl -X POST "http://localhost:8000/api/firecrawl" \
-     -H "Content-Type: application/json" \
-     -d '{"url": "https://example.com"}'
+docker compose up -d
 ```
 
-#### PaperSearch 学术搜索
-	
+---
+
+## 📡 API 端点
+
+| 端点 | 方法 | 功能 |
+|------|------|------|
+| `/mcp` | — | MCP 协议入口 |
+| `/api/serpapi` | POST | 网络搜索 |
+| `/api/firecrawl` | POST | 网页爬取 |
+| `/api/paper_search` | POST | 学术文献搜索 |
+| `/api/patent_search` | POST | 专利搜索 |
+
+### 示例：学术搜索
+
 ```bash
 curl -X POST "http://localhost:8000/api/paper_search" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "q": "transformer attention",
-       "platforms": ["GoogleScholar", "arXiv", "OpenAlex", "SemanticScholar", "PubMed", "Crossref", "InfoXMed"],
-       "final_limit": 10,
-       "summary_enabled": false
-     }'
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "transformer attention mechanism",
+    "platforms": ["arXiv", "OpenAlex", "SemanticScholar"],
+    "final_limit": 10,
+    "summary_enabled": false
+  }'
 ```
 
-说明：
-- `platforms` 为空时使用默认平台；支持：`OpenAlex`、`SemanticScholar`、`GoogleScholar`、`arXiv`、`PubMed`、`Crossref`、`InfoXMed`。
-- `final_limit` 为空时读取 `.env` 的 `PAPERSEARCH_FINAL_LIMIT`，且会被 `PAPERSEARCH_FINAL_LIMIT_MAX` 限制；若检索不足会返回已找到的结果。
-- `summary_enabled` 为空时读取 `.env` 的 `PAPERSEARCH_SUMMARY_ENABLED`；开启后会调用 LLM 生成 `agent_remark`（未配置/生成失败时 `agent_remark` 为空字符串）。
-- `GoogleScholar` 的 `abstract` 来自搜索结果 snippet（可能带省略号）；如需更完整摘要，建议同时启用 `arXiv/OpenAlex/SemanticScholar` 等元数据平台进行合并补全。
+### 示例：专利搜索
 
-##### 配置参数
-
-```
-# PaperSearch - 可配置项总览
-
-# --- 结果条数 ---
-# PAPERSEARCH_PER_PLATFORM_LIMIT=10            # 每个平台初始抓取条数（默认值）
-# PAPERSEARCH_FINAL_LIMIT=10                   # 最终返回条数（聚合/去重/排序后截断）
-
-# 各平台单独抓取条数（覆盖 PAPERSEARCH_PER_PLATFORM_LIMIT）
-# PAPERSEARCH_PLATFORM_LIMIT_OPENALEX=10
-# PAPERSEARCH_PLATFORM_LIMIT_SEMANTICSCHOLAR=10
-# PAPERSEARCH_PLATFORM_LIMIT_ARXIV=10
-# PAPERSEARCH_PLATFORM_LIMIT_PUBMED=10
-# PAPERSEARCH_PLATFORM_LIMIT_CROSSREF=10
-
-# 可选：一行映射（可与上面单独配置混用；单独配置优先）
-# PAPERSEARCH_PLATFORM_LIMITS=arxiv=10,openalex=5,pubmed=10
-
-# --- 平台身份 / Key（可选但建议） ---
-# PAPERSEARCH_CONTACT_EMAIL=you@example.com    # 单邮箱（用于礼貌标识/限流）
-# PAPERSEARCH_CONTACT_EMAILS=a@x.com,b@y.com   # 多邮箱（逗号分隔；取第一个非空）
-# PAPERSEARCH_OPENALEX_MAILTO=you@example.com
-# PAPERSEARCH_CROSSREF_MAILTO=you@example.com
-# PAPERSEARCH_UNPAYWALL_EMAIL=you@example.com
-# PAPERSEARCH_TOOL_NAME=papersearch
-# PAPERSEARCH_NCBI_API_KEY=                    # PubMed eutils API Key（可选）
-
-# 请求保护（可选，防止滥用/DoS）
-# PAPERSEARCH_QUERY_MAX_CHARS=512              # q 最大长度（字符数；0 表示不限制）
-# PAPERSEARCH_PLATFORMS_MAX=10                 # platforms 最大数量（0 表示不限制）
-
-# PAPERSEARCH_SEMANTICSCHOLAR_API_KEY=         # Semantic Scholar（可选）
-# PAPERSEARCH_CORE_API_KEY=                    # CORE（用于 OA fulltext 发现；可选）
-
-# 是否开启 AI 总结生成 agent_remark，默认为true
-# PAPERSEARCH_SUMMARY_ENABLED=true
-
-# --- LLM（OpenAI 兼容） ---
-# PAPERSEARCH_LLM_BASEURL=https://host/v1
-# PAPERSEARCH_LLM_APIKEY=sk-...
-# PAPERSEARCH_RANK_MODELNAME=                  # 目前未启用 LLM 排序可不填
-# PAPERSEARCH_SUMMARY_MODELNAME=
-
-# LLM 重试/并发（可选）
-# PAPERSEARCH_LLM_MAX_CONCURRENCY=1
-# PAPERSEARCH_LLM_MAX_RETRIES=5
-# PAPERSEARCH_LLM_RETRY_BASE_DELAY=1.0
-# PAPERSEARCH_LLM_RETRY_MAX_DELAY=30.0
-
-# --- 摘要生成性能/行为（可选） ---
-# PAPERSEARCH_SUMMARY_ENABLED=true
-# PAPERSEARCH_SUMMARY_MAX_CONCURRENCY=1        # 不设则可与 LLM 并发一致
-# PAPERSEARCH_SUMMARY_BATCH_SIZE=1             # >1 时启用批量摘要（减少请求次数）
-# PAPERSEARCH_SUMMARY_MAX_PAPERS=10            # 最多生成摘要的论文数
-# PAPERSEARCH_SUMMARY_ABSTRACT_MAX_CHARS=3000  # 每篇摘要输入截断
-
-# 重排序模型配置
-# PAPERSEARCH_RERANK_TIMEOUT_S（默认 30s）
-# PAPERSEARCH_RERANK_MAX_RETRIES（默认 1）
-# PAPERSEARCH_RERANK_MAX_DOC_CHARS（默认 2000截断，越小越快）  
-
-# --- 调试/存储（可选） ---
-# PAPERSEARCH_DEBUG=false
-# PAPERSEARCH_STORAGE_DIR=storage
-# PAPERSEARCH_INTERNAL_PDF_URL_TEMPLATE=/rootAgent/api/download_paper?doi={doi}
-# PAPERSEARCH_INTERNAL_PDF_URL_NO_DOI_TEMPLATE=/rootAgent/api/download_paper?title_hash={title_hash}
+```bash
+curl -X POST "http://localhost:8000/api/patent_search" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "q": "neural network accelerator",
+    "limit": 10
+  }'
 ```
 
-## 项目结构
+---
+
+## ⚙️ 环境变量参考
+
+<details>
+<summary>网络搜索 / 爬取</summary>
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `SERPAPI_API_KEY` | SerpAPI 密钥（逗号分隔多个） | — |
+| `SERPER_API_KEY` | Serper 密钥 | — |
+| `SEARCH_ENABLE` | 启用的搜索引擎 (`SERPAPI`/`SERPER`) | — |
+| `FIRECRAWL_API_KEY` | FireCrawl 云端密钥 | — |
+| `SELF_FIRECRAWL_SERVER` | 自建 FireCrawl 服务地址 | — |
+| `FIRECRAWL_PRIORITY` | 加载优先级，如 `SELF,CLOUD` | `CLOUD` |
+
+</details>
+
+<details>
+<summary>学术搜索 (PaperSearch)</summary>
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `PAPERSEARCH_PER_PLATFORM_LIMIT` | 每平台抓取数量 | `10` |
+| `PAPERSEARCH_FINAL_LIMIT` | 最终返回数量 | `10` |
+| `PAPERSEARCH_FINAL_LIMIT_MAX` | 用户可设置的上限 | `50` |
+| `PAPERSEARCH_SUMMARY_ENABLED` | 启用 AI 摘要 | `true` |
+| `PAPERSEARCH_LLM_BASEURL` | LLM 接口地址 (OpenAI 兼容) | — |
+| `PAPERSEARCH_LLM_APIKEY` | LLM API Key | — |
+| `PAPERSEARCH_SUMMARY_MODELNAME` | 摘要模型名 | — |
+| `PAPERSEARCH_SEMANTICSCHOLAR_API_KEY` | Semantic Scholar Key（可选） | — |
+| `PAPERSEARCH_CORE_API_KEY` | CORE OA Key（可选） | — |
+| `PAPERSEARCH_CONTACT_EMAILS` | 礼貌邮箱，提升部分平台限速 | — |
+
+</details>
+
+<details>
+<summary>专利搜索 (PatentSearch)</summary>
+
+| 变量 | 说明 | 默认值 |
+|------|------|--------|
+| `PATENTSEARCH_ENABLED` | 启用专利搜索 | `true` |
+| `PATENTSEARCH_PER_PLATFORM_LIMIT` | 每平台抓取数量 | `50` |
+| `PATENTSEARCH_FINAL_LIMIT` | 最终返回数量 | `10` |
+| `PATENTSEARCH_SUMMARY_ENABLED` | 启用 AI 摘要 | `true` |
+| `PATENTSEARCH_LLM_BASEURL` | LLM 接口地址 | — |
+| `PATENTSEARCH_LLM_APIKEY` | LLM API Key | — |
+| `LENS_API_KEY` | Lens.org API Key（可选） | — |
+
+</details>
+
+---
+
+## 📁 项目结构
 
 ```
 .
-├── main.py                 # 主应用入口
-├── src/                    # FastAPI + MCP 服务代码
-│   └── paper_search/       # 学术搜索实现（多平台聚合）
-├── logs/                   # 运行时日志目录（自动创建）
-├── .env                    # 配置文件
-├── README.md
-└── pyproject.toml          # 项目配置
+├── main.py                      # 应用入口
+├── src/
+│   ├── api.py                   # REST API 端点
+│   ├── model.py                 # 请求/响应数据模型
+│   ├── config.py                # 全局配置
+│   ├── util.py                  # 工具函数
+│   ├── paper_search/            # 学术搜索模块
+│   │   ├── search.py            # 核心搜索逻辑
+│   │   ├── platforms/           # 各平台搜索适配器
+│   │   ├── models.py            # Paper 数据模型
+│   │   └── llm.py               # LLM 调用封装
+│   └── patent_search/           # 专利搜索模块
+│       ├── search.py
+│       ├── platforms/
+│       └── models.py
+├── tests/                       # 测试用例
+├── .env.example                 # 环境变量模板
+├── docker-compose.yaml
+├── Dockerfile
+└── pyproject.toml
 ```
+
+---
+
+## 🤝 贡献
+
+欢迎 Issue 和 Pull Request！详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+1. Fork 本仓库
+2. 创建特性分支 (`git checkout -b feature/your-feature`)
+3. 提交变更 (`git commit -m 'feat: add some feature'`)
+4. 推送分支 (`git push origin feature/your-feature`)
+5. 开启 Pull Request
+
+---
+
+## 📄 许可证
+
+本项目基于 [AGPL-3.0](LICENSE) 协议开源。
+
+- ✅ 允许：个人使用、学习、开源项目集成（需保持开源）
+- ❌ 商业使用需单独获得授权，请联系 [Postroggy@gmail.com](mailto:Postroggy@gmail.com)
+
+---
+
+<div align="center">
+
+Made with ❤️ by [Postroggy](https://github.com/Postroggy) @ SCNU
+
+</div>
