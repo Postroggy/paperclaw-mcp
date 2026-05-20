@@ -27,6 +27,13 @@ storage/
 
 # Claude local settings
 .claude/settings.local.json
+.claude/progress/
+.claude/plans/
+.claude/test/
+.claude/api_docs/
+
+# Cursor
+.cursor/
 
 # Test coverage
 .coverage
