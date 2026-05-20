@@ -1,5 +1,5 @@
 version = 1
-revision = 2
+revision = 3
 requires-python = ">=3.13"
 
 [[package]]
@@ -693,6 +693,15 @@ wheels = [
 ]
 
 [[package]]
+name = "latex2mathml"
+version = "3.81.0"
+source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple" }
+sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/3b/62/35bb816c5c19d4d0cde5bdfb82ebb996306243d5f94e03f201658c629960/latex2mathml-3.81.0.tar.gz", hash = "sha256:4b959cdc3cac8686bc0e3e5aece8127dfb1b81ca1241bed8e00ef31b82bb4022", size = 77584, upload-time = "2026-04-15T00:55:27.977Z" }
+wheels = [
+    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/e8/b1/c488b530994c4f68e46efa99a4d6ca6741aaf158e35779fe6c4d8a9a427d/latex2mathml-3.81.0-py3-none-any.whl", hash = "sha256:d317710393fe20579aea39cfe8928fa2ad9b8780896e585326c75e89c1d1d1a4", size = 79185, upload-time = "2026-04-15T00:55:29.301Z" },
+]
+
+[[package]]
 name = "loguru"
 version = "0.7.3"
 source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple" }
@@ -749,6 +758,7 @@ dependencies = [
     { name = "emoji" },
     { name = "fastapi-mcp" },
     { name = "firecrawl" },
+    { name = "latex2mathml" },
     { name = "loguru" },
     { name = "mistune" },
     { name = "requests" },
@@ -774,6 +784,7 @@ requires-dist = [
     { name = "emoji", specifier = ">=2.14.0" },
     { name = "fastapi-mcp", specifier = ">=0.4.0" },
     { name = "firecrawl", specifier = ">=4.18.0" },
+    { name = "latex2mathml", specifier = ">=3.78.1" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "mistune", specifier = ">=3.2.0" },
     { name = "requests", specifier = ">=2.31.0" },
