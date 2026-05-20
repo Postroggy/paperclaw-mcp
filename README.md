@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="AI4S Web Search MCP" width="300" />
+<img src="assets/logo.png" alt="PaperClaw" width="300" />
 
-# AI4S Web Search MCP
+# PaperClaw
 
 **Give your AI Agent the power to search, crawl, and research — at scale.**
 
 专为科研场景打造的 MCP 搜索服务器，聚合网络搜索、网页爬取、学术文献与专利检索，开箱即用接入 Claude / Cursor / Cline
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.13+-3776AB?logo=python&logoColor=white)](https://python.org) [![FastAPI](https://img.shields.io/badge/FastAPI-MCP-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com) [![MCP Protocol](https://img.shields.io/badge/MCP-Protocol-8A2BE2)](https://modelcontextprotocol.io) [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://docs.astral.sh/uv/) [![CI](https://img.shields.io/github/actions/workflow/status/Postroggy/ai4s-web-search/ci.yml?label=CI)](https://github.com/Postroggy/ai4s-web-search/actions)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.13+-3776AB?logo=python&logoColor=white)](https://python.org) [![FastAPI](https://img.shields.io/badge/FastAPI-MCP-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com) [![MCP Protocol](https://img.shields.io/badge/MCP-Protocol-8A2BE2)](https://modelcontextprotocol.io) [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://docs.astral.sh/uv/) [![CI](https://img.shields.io/github/actions/workflow/status/Postroggy/paperclaw-mcp/ci.yml?label=CI)](https://github.com/Postroggy/paperclaw-mcp/actions)
 
 </div>
 
@@ -16,7 +16,7 @@
 
 ## 为什么选择本项目？
 
-市面上大多数 MCP 搜索工具只能做通用网络搜索。**AI4S Web Search MCP** 专为科研 AI Agent 设计：
+市面上大多数 MCP 搜索工具只能做通用网络搜索。**PaperClaw** 专为科研 AI Agent 设计：
 
 - 🔬 **学术优先** — 同时聚合 7 大学术平台，自动去重、合并字段、补全 DOI 与开放获取链接
 - 🤖 **AI 原生** — 可选 LLM 重排序与结构化摘要生成，返回 `agent_remark` 字段，让 Agent 直接消费
@@ -109,7 +109,7 @@ uv run main.py
 ```json
 {
   "mcpServers": {
-    "ai4s-web-search": {
+    "paperclaw-mcp": {
       "url": "http://localhost:8000/mcp"
     }
   }

@@ -1,5 +1,5 @@
 [project]
-name = "ai4s-web-search"
+name = "paperclaw-mcp"
 version = "0.1.0"
 description = "MCP server for AI-powered web search, academic paper retrieval, and patent search — built for science"
 readme = "README.md"
@@ -8,6 +8,11 @@ authors = [
     { name = "Postroggy", email = "Postroggy@gmail.com" }
 ]
 keywords = ["mcp", "search", "academic", "paper-search", "patent-search", "ai", "fastapi"]
+
+[project.urls]
+Homepage = "https://github.com/Postroggy/paperclaw-mcp"
+Repository = "https://github.com/Postroggy/paperclaw-mcp"
+"Bug Tracker" = "https://github.com/Postroggy/paperclaw-mcp/issues"
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: GNU Affero General Public License v3",
