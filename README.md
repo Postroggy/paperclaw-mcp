@@ -8,7 +8,7 @@
 
 专为科研场景打造的 MCP 搜索服务器，聚合网络搜索、网页爬取、学术文献与专利检索，开箱即用接入 Claude / Cursor / Cline
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.13+-3776AB?logo=python&logoColor=white)](https://python.org) [![FastAPI](https://img.shields.io/badge/FastAPI-MCP-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com) [![MCP Protocol](https://img.shields.io/badge/MCP-Protocol-8A2BE2)](https://modelcontextprotocol.io) [![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9)](https://docs.astral.sh/uv/) [![CI](https://img.shields.io/github/actions/workflow/status/Postroggy/ai4s-web-search/ci.yml?label=CI)](https://github.com/Postroggy/ai4s-web-search/actions)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE) [![Python](https://img.shields.io/badge/Python-3.13+-3776AB?logo=python&logoColor=white)](https://python.org) [![FastAPI](https://img.shields.io/badge/FastAPI-MCP-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com) [![MCP Protocol](https://img.shields.io/badge/MCP-Protocol-8A2BE2)](https://modelcontextprotocol.io) [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://docs.astral.sh/uv/) [![CI](https://img.shields.io/github/actions/workflow/status/Postroggy/ai4s-web-search/ci.yml?label=CI)](https://github.com/Postroggy/ai4s-web-search/actions)
 
 </div>
 
