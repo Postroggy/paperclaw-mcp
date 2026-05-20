@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🔍 AI4S Web Search MCP
+<img src="assets/logo.png" alt="AI4S Web Search MCP" width="280" />
+
+# AI4S Web Search MCP
 
 **面向 AI Agent 的多功能搜索服务**
 
